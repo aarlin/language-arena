@@ -44,7 +44,7 @@ def mix(*parts):
 SOUNDS = {
     "correct": mix((0, tone(0.12, 784, shape="tri")), (0.09, tone(0.3, 1175, shape="tri"))),
     "wrong": tone(0.3, 240, 130, "tri", 0.45),
-    "shove": mix((0, noise(0.16, 0.7, 7, 0.25)), (0, tone(0.16, 190, 80, "sine", 0.6))),
+    "kick": mix((0, noise(0.16, 0.7, 7, 0.25)), (0, tone(0.16, 190, 80, "sine", 0.6))),
     "whiff": noise(0.14, 0.3, 5, 0.7),
     "crash": mix((0, noise(0.3, 0.8, 8, 0.15)), (0, tone(0.25, 130, 60, "tri", 0.5))),
     "jump": tone(0.18, 330, 700, "sine", 0.3),

@@ -7,12 +7,12 @@ Cpu.__index = Cpu
 local ACCURACY = 0.7
 local REACTION_MIN, REACTION_SPREAD = 0.5, 1
 local STEP_MIN, STEP_SPREAD = 0.2, 0.25
-local SHOVE_CHANCE = 0.45  -- Each time a runner is in the way
+local KICK_CHANCE, KICK_THINK = 0.12, 0.5  -- How often it takes a chance to kick, and seconds between chances
 local DODGE_LEAD, DODGE_SKILL = 0.3, 0.88  -- Seconds before a barrier to act, and how often it manages to
 local TRAIN_LEAD = 1.5  -- Seconds before a train to start leaving its lane
 
 function Cpu.new(runner, random)
-    return setmetatable({ runner = runner, random = random, wait = 0, rowMark = nil, goal = nil, judged = nil }, Cpu)
+    return setmetatable({ runner = runner, random = random, wait = 0, kickWait = 0, rowMark = nil, goal = nil, judged = nil }, Cpu)
 end
 
 local function arrival(object, match)
@@ -85,14 +85,23 @@ end
 
 function Cpu:step(match, direction)
     self.wait = STEP_MIN + self.random() * STEP_SPREAD
-    if not match:move(self.runner, direction) and self.runner.cooldown <= 0 and self.random() < SHOVE_CHANCE then
-        match:shove(self.runner, direction)
-    end
+    match:move(self.runner, direction)
+end
+
+-- Now and then, kick someone within reach
+function Cpu:fight(dt, match)
+    self.kickWait = self.kickWait - dt
+    if self.kickWait > 0 or not self.runner:canKick() then return end
+    self.kickWait = KICK_THINK
+    local side = self.random() < 0.5 and -1 or 1
+    if not self.runner:kickTarget(side, match) then side = -side end
+    if self.runner:kickTarget(side, match) and self.random() < KICK_CHANCE then match:kick(self.runner, side) end
 end
 
 function Cpu:update(dt, match)
     self:chooseGoal(match)
     self:dodge(match)
+    self:fight(dt, match)
     self.wait = self.wait - dt
     if self.wait > 0 or self:flee(match) or not self.goal or self.runner.lane == self.goal then return end
 

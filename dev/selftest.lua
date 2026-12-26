@@ -8,6 +8,7 @@ local STEP = 1 / 60
 local PLAYERS, CATALOG, SHOTS, NO_JIT = setting("PLAYERS", 2), setting("CATALOG", 1), setting("SHOTS", 0) > 0, setting("NO_JIT", 0) > 0
 -- LuaJIT keeps up to a few MB of compiled code in the same count, so only a run without it shows small leaks
 local MEMORY_LIMIT_KB = NO_JIT and 256 or 4096
+local CONTROLS_END = 300  -- Long enough for the kick demos to loop
 local TIME_LIMIT = Constants.RACE_DURATION + 40
 
 local function fakePad(id)
@@ -27,19 +28,21 @@ end
 local function buttonPresser(pad, match)
     local function press(button) love.gamepadpressed(pad, button) end
     return {
-        objects = match.objects, speed = match.speed,
+        objects = match.objects, speed = match.speed, runners = match.runners,
+        trainAt = function(_, ...) return match:trainAt(...) end,
         move = function(_, runner, direction)
             local before = runner.lane
             press(direction < 0 and "dpleft" or "dpright")
             return runner.lane ~= before
         end,
-        shove = function(_, _, direction) press(direction < 0 and "leftshoulder" or "a") end,
+        kick = function(_, _, direction) press(direction < 0 and "leftshoulder" or "a") end,
         jump = function() press("b") end,
         roll = function() press("dpdown") end
     }
 end
 
 local function walkMenus(pads)
+    love.gamepadpressed(pads[1], "b")  -- close the how-to-play screen
     love.gamepadpressed(pads[1], "a")
     for _ = 2, CATALOG do love.gamepadaxis(pads[1], "leftx", 0.9) love.gamepadaxis(pads[1], "leftx", 0) end
     love.gamepadpressed(pads[1], "a")
@@ -53,10 +56,10 @@ local function report(times, counts, memory, events, scores)
     table.sort(times)
     print(("RESULT frames=%d mean=%.2fms p99=%.2fms max=%.2fms imagesLoaded=%d soundsLoaded=%d fontPrints=%d memoryGrowth=%.0fKB"):format(
         #times, total / #times, times[math.ceil(#times * 0.99)], times[#times], counts.newImage, counts.newSource, counts.print, memory))
-    print(("PLAY words=%d correct=%d wrong=%d shoves=%d whiffs=%d jumps=%d rolls=%d crashes=%d scores=%s"):format(events.word or 0, events.correct or 0,
-        events.wrong or 0, events.shove or 0, events.whiff or 0, events.jump or 0, events.roll or 0, events.crash or 0, table.concat(scores, ",")))
+    print(("PLAY words=%d correct=%d wrong=%d kicks=%d whiffs=%d jumps=%d rolls=%d crashes=%d scores=%s"):format(events.word or 0, events.correct or 0,
+        events.wrong or 0, events.kick or 0, events.whiff or 0, events.jump or 0, events.roll or 0, events.crash or 0, table.concat(scores, ",")))
     return counts.newImage + counts.newSource + counts.print == 0 and memory < MEMORY_LIMIT_KB
-        and (events.correct or 0) > 5 and (events.shove or 0) > 0 and (events.jump or 0) > 0 and (events.roll or 0) > 0
+        and (events.correct or 0) > 5 and (events.kick or 0) > 0 and (events.jump or 0) > 0 and (events.roll or 0) > 0
 end
 
 return function(App)
@@ -102,12 +105,25 @@ return function(App)
         return false
     end
 
-    local menuStep, resultFrames, roofShot = 0, 0, false
+    local function someoneHitByKick()
+        for _, runner in ipairs(match and match.runners or {}) do
+            if runner.impact and runner.device and runner.kicking > 0 and runner.kicking < 0.25 then return true end
+        end
+        return false
+    end
+
+    local menuStep, resultFrames, roofShot, kickShot = 0, 0, false, false
     function love.update()
         if not match then
             menuStep = menuStep + 1
-            if menuStep == 2 then shot("title") elseif menuStep == 4 then walkMenus(pads)
-            elseif menuStep == 6 then shot("join") elseif menuStep == 8 then
+            if menuStep == 2 then shot("title")
+            elseif menuStep == 4 then love.gamepadpressed(pads[1], "x")
+            elseif menuStep > 4 and menuStep < CONTROLS_END then
+                update(STEP)
+                if menuStep == 65 or menuStep == 80 or menuStep == 90 or menuStep == 180 then shot("controls" .. menuStep) end
+            elseif menuStep == CONTROLS_END then walkMenus(pads)
+            elseif menuStep == CONTROLS_END + 2 then shot("join")
+            elseif menuStep == CONTROLS_END + 4 then
                 love.gamepadpressed(pads[1], "a")
                 beginRace()
             end
@@ -139,6 +155,7 @@ return function(App)
         draw()
         if match and resultFrames == 0 then times[frame] = (love.timer.getTime() - started) * 1000 end
         if not roofShot and someoneOnRoof() then roofShot = true shot("roof") end
+        if not kickShot and someoneHitByKick() then kickShot = true shot("kick") end
         if frame == 100 or (frame > 300 and frame % 250 == 0) then shot("race" .. frame) end
     end
 end

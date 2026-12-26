@@ -1,4 +1,4 @@
--- Checks the lane, shove, hazard and scoring rules without drawing anything
+-- Checks the lane, kick, hazard and scoring rules without drawing anything
 local Constants = require("constants")
 local Course = require("src.race.course")
 local Match = require("src.race.match")
@@ -26,56 +26,92 @@ local function train(lane, distance, ramp)
     return { kind = "train", lane = lane, distance = distance, length = 12, ramp = ramp, livery = 1 }
 end
 
-function tests.moveStopsAtRoadEdgeAndOccupiedLane()
+function tests.onlyTheRoadEdgeStopsAMove()
     local match, a, b = newMatch({ 1, 2 })
     assert(not match:move(a, -1) and a.lane == 1)
-    assert(not match:move(a, 1) and a.lane == 1)
+    assert(match:move(a, 1) and a.lane == 2 and b.lane == 2, "a rival must never block a move")
+    match:arrange()
+    assert(a.offset < 0 and b.offset > 0 and a.sharing == 2, "they stand side by side")
     assert(match:move(b, 1) and b.lane == 3)
 end
 
-function tests.shoveTakesLaneAndStartsCooldown()
+function tests.kickKnocksTheNeighbourOverAndStartsCooldown()
     local match, a, b = newMatch({ 2, 3 })
-    match:shove(a, 1)
-    assert(a.lane == 3 and b.lane == 4 and b.stun > 0 and a.cooldown == Constants.SHOVE_COOLDOWN)
-    b.immune = 0
-    match:shove(a, 1)
-    assert(a.lane == 3 and b.lane == 4, "cooldown must block a second shove")
-    a:update(Constants.SHOVE_COOLDOWN)
-    match:shove(a, 1)
-    assert(a.lane == 4 and b.lane == 5, "ready again after the cooldown")
+    match:kick(a, 1)
+    assert(a.lane == 2 and b.lane == 4 and b.stun > 0 and a.cooldown == Constants.KICK_COOLDOWN)
+    a.lane, b.immune = 3, 0
+    match:kick(a, 1)
+    assert(b.lane == 4, "cooldown must block a second kick")
+    a:update(Constants.KICK_COOLDOWN)
+    match:kick(a, 1)
+    assert(a.lane == 3 and b.lane == 5, "ready again after the cooldown")
 end
 
-function tests.shoveSwapsWhenThereIsNoRoom()
-    local match, a, b = newMatch({ Constants.LANES - 1, Constants.LANES })
-    match:shove(a, 1)
-    assert(a.lane == Constants.LANES and b.lane == Constants.LANES - 1)
-    local crowded, c, d, e = newMatch({ 1, 2, 3 })
-    crowded:shove(c, 1)
-    assert(c.lane == 2 and d.lane == 1 and e.lane == 3)
+function tests.kickClearsASharedLaneFirst()
+    for _, side in ipairs({ -1, 1 }) do
+        local match, a, b, c = newMatch({ 4, 4, 4 + side })
+        match:kick(a, side)
+        assert(a.lane == 4 and b.lane == 4 + side and c.lane == 4 + side and c.stun == 0)
+    end
 end
 
-function tests.shoveIntoTrainCrashesTheTarget()
+function tests.kickAtTheRoadEdgeStillLands()
+    local match, a, b = newMatch({ Constants.LANES, Constants.LANES })
+    b.score = 20
+    match:kick(a, 1)
+    assert(b.lane == Constants.LANES and b.stun > 0 and b.score == 20 - Constants.KICK_STEAL)
+end
+
+function tests.everyoneInALaneSharesWhatComes()
+    local match, a, b, c = newMatch({ 3, 3, 3 })
+    match:jump(c)
+    match:arrive({ kind = "picture", lane = 3, distance = 0, word = RIGHT, answer = RIGHT })
+    assert(a.score == Constants.CORRECT_SCORE and b.score == Constants.CORRECT_SCORE and c.score == 0)
+    match:arrive(add(match, train(3, 0)))
+    assert(a.lane ~= 3 and b.lane ~= 3 and c.lane ~= 3)
+end
+
+function tests.kickIntoTrainCrashesTheTarget()
     local match, a, b = newMatch({ 2, 3 })
     b.score = 20
     add(match, train(4, -2))
-    match:shove(a, 1)
-    assert(a.lane == 3 and b.lane == 2 and b.score == 20 - Constants.CRASH_PENALTY and b.stun == Constants.CRASH_STUN)
+    match:kick(a, 1)
+    assert(a.lane == 2 and b.lane == 3 and b.score == 20 - Constants.CRASH_PENALTY - Constants.KICK_STEAL and b.stun == Constants.CRASH_STUN)
 end
 
-function tests.jumpingAndImmunityBeatAShove()
+function tests.jumpingAndImmunityBeatAKick()
     local match, a, b = newMatch({ 2, 3 })
     match:jump(b)
-    match:shove(a, 1)
+    match:kick(a, 1)
     assert(a.lane == 2 and b.lane == 3 and a.cooldown == Constants.WHIFF_COOLDOWN)
     a.cooldown, b.air, b.immune = 0, 0, 1
-    match:shove(a, 1)
+    match:kick(a, 1)
     assert(b.lane == 3)
+end
+
+function tests.kickStealsOnlyWhatTheTargetHas()
+    local match, a, b, c = newMatch({ 2, 3, 6 })
+    b.score, c.score = 20, 1
+    match:kick(a, 1)
+    assert(a.score == Constants.KICK_STEAL and b.score == 20 - Constants.KICK_STEAL)
+    a.cooldown, a.lane = 0, 5
+    match:kick(a, 1)
+    assert(a.score == Constants.KICK_STEAL + 1 and c.score == 0)
+end
+
+function tests.kickHintMatchesWhatAKickWouldDo()
+    local match, a, b = newMatch({ 2, 3 })
+    assert(a:canKick() and a:kickTarget(1, match) == b and not a:kickTarget(-1, match))
+    match:jump(b)
+    assert(not a:kickTarget(1, match))
+    match:kick(a, 1)
+    assert(b.popup.text == "Dodged!" and a.kicking > 0 and not a.impact and not a:canKick())
 end
 
 function tests.stunnedRunnerCannotAct()
     local match, a, b = newMatch({ 2, 3 })
     a.stun = 1
-    match:move(a, -1) match:jump(a) match:roll(a) match:shove(a, 1)
+    match:move(a, -1) match:jump(a) match:roll(a) match:kick(a, 1)
     assert(a.lane == 2 and a.air == 0 and a.roll == 0 and b.lane == 3)
 end
 
@@ -115,7 +151,7 @@ function tests.trainKnocksRunnerIntoAnOpenLane()
     a.score = 10
     add(match, train(4, 0))
     match:arrive(add(match, train(3, 0)))
-    assert(a.lane == 1 and b.lane == 2 and a.stun > 0 and a.score == 10 - Constants.CRASH_PENALTY)
+    assert(a.lane == 2 and b.lane == 2 and a.stun > 0 and a.score == 10 - Constants.CRASH_PENALTY)
 end
 
 function tests.trainBlocksTheLaneBesideIt()
@@ -165,10 +201,7 @@ function tests.everyPictureRowHasEnoughMatches()
 end
 
 local function checkPositions(match)
-    local lanes = {}
     for _, runner in ipairs(match.runners) do
-        assert(not lanes[runner.lane], "two runners in one lane")
-        lanes[runner.lane] = true
         assert(runner.lane >= 1 and runner.lane <= Constants.LANES)
         assert(runner.roof or not match:trainAt(runner.lane), "a runner is inside a train")
     end
@@ -187,9 +220,9 @@ function tests.computerRacesStayFair()
         end
         for _, runner in ipairs(match.runners) do points = points + runner.score end
     end
-    for _, name in ipairs({ "correct", "wrong", "crash", "shove", "jump", "roll", "horn" }) do assert(seen[name], "never happened: " .. name) end
-    print(("SIMULATED %d races: average score %d; per race: %d correct, %d wrong, %d crashes, %d shoves"):format(SIMULATED_RACES,
-        points / SIMULATED_RACES / 4, seen.correct / SIMULATED_RACES, seen.wrong / SIMULATED_RACES, seen.crash / SIMULATED_RACES, seen.shove / SIMULATED_RACES))
+    for _, name in ipairs({ "correct", "wrong", "crash", "kick", "jump", "roll", "horn" }) do assert(seen[name], "never happened: " .. name) end
+    print(("SIMULATED %d races: average score %d; per race: %d correct, %d wrong, %d crashes, %d kicks"):format(SIMULATED_RACES,
+        points / SIMULATED_RACES / 4, seen.correct / SIMULATED_RACES, seen.wrong / SIMULATED_RACES, seen.crash / SIMULATED_RACES, seen.kick / SIMULATED_RACES))
 end
 
 function tests.tiesShareAPlace()

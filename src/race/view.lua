@@ -3,7 +3,7 @@ local Constants = require("constants")
 local Assets = require("src.assets")
 
 local Projection = require("src.race.projection")
-local Text = require("src.text")
+local RunnerView = require("src.race.runner_view")
 local Trains = require("src.race.trains")
 
 local View = {}
@@ -16,9 +16,7 @@ local GRAVEL = { { 0.63, 0.57, 0.5 }, { 0.6, 0.54, 0.47 } }
 local GRAVEL_EDGE, TIE, RAIL = { 0.42, 0.36, 0.31 }, { 0.44, 0.31, 0.23 }, { 0.83, 0.85, 0.88 }
 local TIE_HALF, RAIL_OFFSET, RAIL_HALF = 56, 40, 3
 local WIDTHS = { low = 128, high = 136, log = 130, poop = 92, picture = 98 }
-local RUNNER_WIDTH, JUMP_HEIGHT = 106, 105
 local SCENERY_SPACING, SCENERY_COUNT = 7, 12
-local RUN_FRAMES, JUMP_FRAME, ROLL_FRAME, STRIDE = 8, 9, 10, 0.75
 local WARNING_DISTANCE = 7
 
 local scaleAt, screenY, laneX, fade = Projection.scaleAt, Projection.screenY, Projection.laneX, Projection.fade
@@ -115,11 +113,6 @@ local function drawScenery(travelled)
     end
 end
 
-local function drawShadow(x, y, width, alpha)
-    love.graphics.setColor(0, 0, 0, 0.28 * alpha)
-    love.graphics.ellipse("fill", x, y, width / 2, width / 7)
-end
-
 local function drawObject(object, time)
     if object.kind == "train" then return Trains.draw(object) end
     if object.kind == "marker" or object.distance <= NEAR then return end
@@ -134,40 +127,9 @@ local function drawObject(object, time)
     elseif object.kind == "poop" then
         sprite = Assets.objects.stinky
     end
-    drawShadow(x, y, 90 * scale, alpha)
+    RunnerView.drawShadow(x, y, 90 * scale, alpha)
     love.graphics.setColor(1, 1, 1, alpha)
     drawStanding(sprite, x, y - lift, WIDTHS[object.kind] * scale)
-end
-
-local function runnerFeet(runner)
-    local progress = runner:isAirborne() and 1 - runner.air / Constants.JUMP_DURATION or 0
-    local ground = Projection.RUNNER_Y - runner.height * Projection.TRAIN_HEIGHT
-    return laneX(runner.x, 1), ground, math.sin(progress * math.pi) * JUMP_HEIGHT
-end
-
-local function frameFor(runner, travelled)
-    local frames = Assets.runners[runner.character]
-    if runner:isRolling() then return frames[ROLL_FRAME] end
-    if runner:isAirborne() then return frames[JUMP_FRAME] end
-    return frames[math.floor(travelled / STRIDE + runner.lane * 2) % RUN_FRAMES + 1]
-end
-
-local function drawRunner(runner, match, time)
-    -- Blink while a crash protects them
-    if runner.safe > 0 and runner.stun <= 0 and math.floor(time * 12) % 2 == 0 then return end
-    local x, ground, lift = runnerFeet(runner)
-    drawShadow(x, ground, 96 - lift * 0.35, 1)
-    love.graphics.setColor(runner.color)
-    love.graphics.setLineWidth(4)
-    love.graphics.ellipse("line", x, ground, 50, 14)
-    love.graphics.setLineWidth(1)
-
-    local frame = frameFor(runner, match.travelled)
-    local scale = RUNNER_WIDTH / frame.width
-    local lean = (runner.lane - runner.x) * 0.25 + (runner.stun > 0 and math.sin(time * 30) * 0.12 or 0)
-    if runner:isRolling() then lean = lean + math.sin(time * 24) * 0.1 end
-    love.graphics.setColor(1, 1, 1, 1)
-    love.graphics.draw(Assets.runnerSheet, frame.quad, x, ground + 6 - lift, lean, scale, scale, frame.width / 2, frame.height)
 end
 
 local function drawLane(lane, match, time)
@@ -178,39 +140,10 @@ local function drawLane(lane, match, time)
         if object.lane == lane and object.roof and object.distance > 0 then drawObject(object, time) end
     end
     for _, runner in ipairs(match.runners) do
-        if math.floor(runner.x + 0.5) == lane then drawRunner(runner, match, time) end
+        if math.floor(runner.x + 0.5) == lane then RunnerView.drawRunner(runner, match, time) end
     end
     for _, object in ipairs(match.objects) do
         if object.lane == lane and object.distance + (object.length or 0) <= 0 then drawObject(object, time) end
-    end
-end
-
-local function drawStars(x, y, time)
-    love.graphics.setColor(Constants.COLORS.YELLOW)
-    for i = 0, 2 do
-        local angle = time * 7 + i * math.pi * 2 / 3
-        love.graphics.circle("fill", x + math.cos(angle) * 36, y + math.sin(angle) * 10, 6)
-    end
-end
-
--- Name, shove cooldown and points gained, above everything on the road
-local function drawTag(runner, time)
-    local x, ground, lift = runnerFeet(runner)
-    local top = ground - lift - (runner:isRolling() and 96 or 146)
-    if runner.stun > 0 then drawStars(x, top + 14, time) end
-    love.graphics.setColor(Constants.COLORS.PANEL)
-    love.graphics.rectangle("fill", x - 34, top - 32, 68, 40, 8, 8)
-    love.graphics.setColor(runner.color)
-    Text.printCentered(runner.name, x - 60, top - 32, 120)
-
-    local ready = 1 - math.min(1, runner.cooldown / Constants.SHOVE_COOLDOWN)
-    if ready < 1 then love.graphics.setColor(0.7, 0.7, 0.7, 1) end
-    love.graphics.rectangle("fill", x - 29, top - 4, math.max(6, 58 * ready), 6, 3, 3)
-    if runner.popup then
-        love.graphics.setColor(Constants.COLORS.PANEL)
-        love.graphics.rectangle("fill", x - 30, top - 66 - (1 - runner.popup.timer) * 30, 60, 34, 8, 8)
-        love.graphics.setColor(runner.popup.good and Constants.COLORS.GOOD or Constants.COLORS.BAD)
-        Text.printCentered(runner.popup.text, x - 60, top - 66 - (1 - runner.popup.timer) * 30, 120, "medium")
     end
 end
 
@@ -231,7 +164,7 @@ function View.draw(match, time)
     drawScenery(match.travelled)
     for _, lane in ipairs(LANE_ORDER) do drawLane(lane, match, time) end
     drawWarnings(match, time)
-    for _, runner in ipairs(match.runners) do drawTag(runner, time) end
+    RunnerView.drawOverlay(match, time)
 end
 
 return View

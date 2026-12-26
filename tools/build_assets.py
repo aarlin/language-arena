@@ -2,7 +2,7 @@
 
 usage: python tools/build_assets.py        (needs Pillow; rerun after changing anything in assets/)
 
-The runners seen from behind come from tools/runner_art.py. Writes assets/packed/*.png, src/data/atlas.lua, src/data/catalogs.lua and tools/icon.jpg. Words come from
+The runners seen from behind come from tools/runner_art.py, the controller from tools/controls_art.py. Writes assets/packed/*.png, src/data/atlas.lua, src/data/catalogs.lua and tools/icon.jpg. Words come from
 tools/catalogs.json: id, characters, pinyin, English, simplified (for the voice), then an emoji code or a color. The source PNGs are up to 1200 px wide but drawn at
 100 px, so frames are resized here once instead of being decoded and shrunk by the console.
 """
@@ -12,6 +12,7 @@ import pathlib
 
 from PIL import Image, ImageDraw, ImageFont
 
+import controls_art
 import runner_art
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -250,6 +251,8 @@ def main():
     cells, advances = glyph_cells()
     cells["scenery", "tree"], cells["scenery", "bush"], cells["scenery", "log"] = pine_tree(), bush(), log()
     cells["scenery", "low"], cells["scenery", "high"], cells["scenery", "warning"] = low_barrier(), high_barrier(), warning_sign()
+    cells["scenery", "controller"] = controls_art.controller(str(ASSETS / "fonts" / "SourceHanSansSC-Regular.otf"))
+    cells["scenery", "boot"], cells["scenery", "star"] = controls_art.boot(), controls_art.star()
     for number, (color, dark) in enumerate(TRAIN_COLORS, 1):
         cells["scenery", f"train{number}"] = train_front(color, dark)
     for path in sorted((ASSETS / "falling-objects").glob("*.png")):

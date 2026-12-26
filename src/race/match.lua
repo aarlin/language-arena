@@ -9,8 +9,9 @@ local Match = {}
 Match.__index = Match
 
 local BEHIND = -7  -- Things this far behind the runners are off screen
+local SHARED_WIDTH = { [2] = 0.46, [3] = 0.66, [4] = 0.8 }  -- Lanes between the outer two runners sharing one
 local START_LANES = { [1] = { 4 }, [2] = { 3, 5 }, [3] = { 2, 4, 6 }, [4] = { 1, 3, 5, 7 } }
-local SHOVE_EVENTS = { hit = "shove", crash = "crash", miss = "whiff" }
+local KICK_EVENTS = { hit = "kick", crash = "crash", miss = "whiff" }
 
 -- entrants: list of { name, character, color, device }; a missing device means a computer rival
 function Match.new(words, entrants, onEvent, random)
@@ -34,9 +35,18 @@ function Match:runnerFor(device)
     end
 end
 
-function Match:runnerIn(lane)
-    for _, runner in ipairs(self.runners) do
-        if runner.lane == lane then return runner end
+-- Runners sharing a lane stand side by side, in the order they came from
+function Match:arrange()
+    for i, runner in ipairs(self.runners) do
+        local rank, sharing = 0, 1
+        for j, other in ipairs(self.runners) do
+            if j ~= i and other.lane == runner.lane then
+                sharing = sharing + 1
+                if other.x < runner.x or (other.x == runner.x and j < i) then rank = rank + 1 end
+            end
+        end
+        runner.rank, runner.sharing = rank, sharing
+        runner.offset = sharing == 1 and 0 or (rank / (sharing - 1) - 0.5) * SHARED_WIDTH[sharing]
     end
 end
 
@@ -64,15 +74,26 @@ function Match:roll(runner)
     if self.phase == "running" and runner:startRoll() then self.onEvent("roll") end
 end
 
-function Match:shove(runner, direction)
+function Match:kick(runner, direction)
     if self.phase ~= "running" then return end
-    local result, target = runner:shove(direction, self)
-    if result == "crash" then self:hurt(target) end
-    if result then self.onEvent(SHOVE_EVENTS[result]) end
+    local result, target = runner:kick(direction, self)
+    if result == "hit" or result == "crash" then
+        self:steal(runner, target, result == "crash")
+    elseif target and target:isAirborne() then
+        target:say("Dodged!", true)
+    end
+    if result then self.onEvent(KICK_EVENTS[result]) end
 end
 
-function Match:hurt(runner)
-    runner:addScore(-Constants.CRASH_PENALTY)
+-- A landed kick takes points, on top of what a crash costs
+function Match:steal(runner, target, crashed)
+    local stolen = math.min(Constants.KICK_STEAL, target.score)
+    if stolen > 0 then runner:addScore(stolen) end
+    if crashed then self:hurt(target, stolen) elseif stolen > 0 then target:addScore(-stolen) end
+end
+
+function Match:hurt(runner, alsoLost)
+    runner:addScore(-Constants.CRASH_PENALTY - (alsoLost or 0))
     runner.stun, runner.safe = Constants.CRASH_STUN, Constants.CRASH_SAFETY
     runner.air, runner.roll = 0, 0
 end
@@ -99,7 +120,7 @@ end
 
 function Match:catch(runner, picture)
     if runner:isAirborne() or (picture.roof or false) ~= (runner.roof ~= nil) then return end
-    picture.gone = true
+    picture.gone = true  -- once everyone in the lane has had it
     local correct = picture.word == picture.answer
     runner:addScore(correct and Constants.CORRECT_SCORE or -Constants.WRONG_PENALTY)
     if correct then self.catchers[runner] = true end
@@ -111,7 +132,7 @@ function Match:knockAside(runner)
     for gap = 1, Constants.LANES do
         for _, side in ipairs({ -1, 1 }) do
             local lane = runner.lane + gap * side
-            if lane >= 1 and lane <= Constants.LANES and not self:runnerIn(lane) and not self:trainAt(lane, 2) then
+            if lane >= 1 and lane <= Constants.LANES and not self:trainAt(lane, 2) then
                 runner:enter(lane, self)
                 return
             end
@@ -131,13 +152,18 @@ function Match:meetTrain(runner, train)
     self:knockAside(runner)
 end
 
--- Something has reached the runners
+-- Something has reached the runners; everyone in its lane meets it, so sharing a lane means sharing its pictures
 function Match:arrive(object)
     object.arrived = true
     if object.kind == "marker" then return self:endWord() end
 
-    local runner = self:runnerIn(object.lane)
-    if not runner then return end
+    local lane = object.lane
+    for _, runner in ipairs(self.runners) do
+        if runner.lane == lane then self:meet(runner, object) end
+    end
+end
+
+function Match:meet(runner, object)
     if object.kind == "picture" then return self:catch(runner, object) end
     if object.kind == "train" then return self:meetTrain(runner, object) end
 
@@ -180,6 +206,7 @@ function Match:updateCountdown(dt)
 end
 
 function Match:update(dt)
+    self:arrange()
     for _, runner in ipairs(self.runners) do runner:update(dt) end
     self.travelled = self.travelled + self.speed * dt
 

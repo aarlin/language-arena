@@ -15,7 +15,7 @@ Race.__index = Race
 local FINISH_PAUSE = 2
 local ACTIONS = {
     dpleft = { "move", -1 }, dpright = { "move", 1 },
-    leftshoulder = { "shove", -1 }, y = { "shove", -1 }, rightshoulder = { "shove", 1 }, a = { "shove", 1 },
+    leftshoulder = { "kick", -1 }, y = { "kick", -1 }, rightshoulder = { "kick", 1 }, a = { "kick", 1 },
     dpdown = { "roll" }, dpup = { "jump" }, b = { "jump" }, x = { "jump" }
 }
 
@@ -55,6 +55,7 @@ function Race:pressed(button, device)
     elseif self.paused then
         if button == "b" then self.app.go("catalog", { index = self.params.catalogIndex, device = device }) end
         if button == "a" then self.paused = false end
+        if button == "x" then self.app.go("controls", { back = self, device = device }) end
     elseif button == "back" then
         if self.match.word then Voice.say(self.match.word) end
     else
@@ -70,9 +71,10 @@ function Race:draw()
         Ui.text("Finish!", 0, 220, Constants.SCREEN_WIDTH, "large", Constants.COLORS.YELLOW)
     end
     if self.paused then
-        Ui.panel(390, 230, 500, 190, Constants.COLORS.MENU)
+        Ui.panel(390, 230, 500, 234, Constants.COLORS.MENU)
         Ui.text("Paused", 390, 235, 500, "large")
         Ui.text("A: resume    B: leave the race", 390, 350, 500, "medium")
+        Ui.text("X: how to play", 390, 396, 500, "medium", Constants.COLORS.YELLOW)
     end
 end
 

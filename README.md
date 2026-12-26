@@ -6,7 +6,7 @@ A multiplayer language learning game built with LÖVE and LÖVE Potion, playable
 
 ## Description
 
-A lane runner for learning Chinese. A word is spoken and shown, pictures come down a seven-lane railway. Two to four of them match the word; run into those and avoid the rest. Only one runner fits in a lane, so if a rival is in yours, shove them out, or into a train.
+A lane runner for learning Chinese. A word is spoken and shown, pictures come down a seven-lane railway. Two to four of them match the word; run into those and avoid the rest. Runners can share a lane and its pictures, or kick each other out of it, or into a train.
 
 - 1 to 4 players on one screen; computer rivals fill the empty places
 - Word catalogs: Animals, Colors, Everyday Items
@@ -43,14 +43,17 @@ A lane runner for learning Chinese. A word is spoken and shown, pictures come do
 | Action | Controller | Keyboard (PC) |
 | --- | --- | --- |
 | Change lane | D-pad or left stick | Left / Right |
-| Jump (clears low barriers, logs, poop and pictures, and dodges shoves) | B, X or Up | Up or Space |
+| Jump (clears low barriers, logs, poop and pictures, and dodges kicks) | B, X or Up | Up or Space |
 | Roll (clears hanging signs; in the air, drops straight down) | Down | Down |
-| Shove left / right (3 second cooldown, shown above each runner) | L or Y / R or A | Q / E |
+| Kick left / right (3 second cooldown; the boot above each runner lights up when it is ready) | L or Y / R or A | Q / E |
 | Hear the word again | - | Tab |
 | Pause | + | Esc |
+| How to play (from the title, the join screen or a paused race) | X | X |
 | Menus: confirm / back | A / B | Enter / Backspace |
 
-A shoved runner is knocked one lane over and you take their place. If they have nowhere to go, you swap places. If a train is there, they crash.
+Other runners never block you: you can always move into their lane. A kick hits someone in your lane or the next one on that side, and knocks them one lane over. If a train is there, they crash. A landed kick also takes 3 of their points.
+
+When a rival in reach can be kicked, the button to press appears at your feet, pointing at them. A blue bubble means they were just kicked and are safe for a moment.
 
 ## Development
 
@@ -61,8 +64,9 @@ This game is built using:
 
 ### Project Structure
 - `src/app.lua`: Input, screen scaling and scene switching
-- `src/scenes/`: Title, word catalogs, joining, race, results
-- `src/race/`: The rules (`match`, `runner`, `course`, `cpu`), which draw nothing, and `view`, `trains`, `projection` and `hud`, which do
+- `src/scenes/`: Title, how to play, word catalogs, joining, race, results
+- `src/race/`: The rules (`match`, `runner`, `course`, `cpu`), which draw nothing, and `view`, `runner_view`, `kick_demo`, `trains`, `projection` and `hud`, which do
+- `src/prompts.lua`: Which button does what, and the colored button badges
 - `src/assets.lua`, `src/text.lua`, `src/sounds.lua`, `src/voice.lua`: Textures, baked text and audio
 - `constants.lua`: Speeds, cooldowns and scores to tune
 - `assets/packed/`, `src/data/`: Generated, do not edit
