@@ -12,14 +12,14 @@ import sys
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-TITLE, AUTHOR, VERSION = "Language Arena", "Aaron Lin", "1.0.0"
+TITLE, AUTHOR, VERSION = "Language Arena", "Aaron Lin", "2.0.0"
 ASSET_HEADER = "<4sI6Q"  # magic, version, then offset+size for icon, nacp, romfs
 NACP_SIZE, LANGUAGES, LANGUAGE_SIZE, NAME_SIZE, VERSION_AT = 0x4000, 16, 0x300, 0x200, 0x3060
 
 
 def zip_game() -> bytes:
-    files = [ROOT / name for name in ("conf.lua", "main.lua", "config.lua", "constants.lua", "logger.lua")]
-    for folder in ("src", "lib", "assets/packed", "assets/voice"):
+    files = [ROOT / name for name in ("conf.lua", "main.lua", "constants.lua", "logger.lua")]
+    for folder in ("src", "assets/packed", "assets/sounds", "assets/voice"):
         files += [path for path in (ROOT / folder).rglob("*") if path.is_file()]
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as archive:

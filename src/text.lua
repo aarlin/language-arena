@@ -1,7 +1,7 @@
 -- Text drawn from glyphs baked into the UI texture.
 -- love.graphics.print is off limits: LOVE Potion 3.0.2 uploads font textures from a buffer smaller than the GPU
 -- reads, which can kill the graphics queue (error 2359-0001). It also has no Chinese glyphs in its default font.
--- Sizes: "small" (default) and "medium" hold ASCII, pinyin and every catalog word; "large" holds only the words.
+-- Sizes: "small" (default) and "medium" hold ASCII, pinyin and every catalog word; "large" holds ASCII and the words.
 local Assets = require("src.assets")
 
 local Text = {}

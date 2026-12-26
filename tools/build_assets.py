@@ -2,25 +2,26 @@
 
 usage: python tools/build_assets.py        (needs Pillow; rerun after changing anything in assets/)
 
-Writes assets/packed/*.png, src/data/atlas.lua, src/data/catalogs.lua and tools/icon.jpg. Words come from
+The runners seen from behind come from tools/runner_art.py. Writes assets/packed/*.png, src/data/atlas.lua, src/data/catalogs.lua and tools/icon.jpg. Words come from
 tools/catalogs.json: id, characters, pinyin, English, simplified (for the voice), then an emoji code or a color. The source PNGs are up to 1200 px wide but drawn at
 100 px, so frames are resized here once instead of being decoded and shrunk by the console.
 """
 import json
 import math
 import pathlib
-import random
 
 from PIL import Image, ImageDraw, ImageFont
+
+import runner_art
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ASSETS, PACKED = ROOT / "assets", ROOT / "assets" / "packed"
 CHARACTERS = ["raccoon", "sheep", "pig", "cow", "chicken"]
-FRAMES = {"idle": 23, "walk": 12, "run": 12, "jump": 8, "kick": 6, "ko": 10}  # keep in step with components/animation.lua
-FRAME_WIDTH = 100  # Constants.PLAYER_WIDTH: every frame is drawn exactly this wide
-OBJECT_SIZE = 96  # drawn at 48
-PORTRAIT_SIZE = 130  # character select box width minus padding
-BACKGROUND_SIZE = (1920, 1080)
+FRAMES = {"dance": 23, "ko": 10}  # shown on the results screen
+FRAME_WIDTH = 150
+OBJECT_SIZE = 144
+PORTRAIT_SIZE = 180
+BACKGROUND_SIZE = (1280, 720)
 GLYPH_PAD = 1
 ASCII = "".join(map(chr, range(32, 127)))
 CATALOGS = json.loads((ROOT / "tools" / "catalogs.json").read_text(encoding="utf-8"))
@@ -28,10 +29,10 @@ WORDS = [word for catalog in CATALOGS for word in catalog["words"]]
 HANZI = "".join(word[1] for word in WORDS)
 TITLES = "".join(catalog["title"] for catalog in CATALOGS)
 READING = ASCII + "".join(word[2] for word in WORDS) + HANZI + TITLES
-FONTS = {"small": (14, READING), "medium": (24, READING), "large": (56, HANZI)}
+FONTS = {"small": (18, READING), "medium": (26, READING), "large": (56, HANZI + ASCII)}
+TRAIN_COLORS = [("#e4573d", "#a93423"), ("#3c8fd1", "#235f94"), ("#3fae7c", "#25775a")]  # keep in step with race/view.lua
 SMOOTH = 4  # shapes are drawn this much bigger, then shrunk
-GRASS, GRASS_LIGHT, GRASS_DARK = "#7cb342", "#aed158", "#4d7c2f"
-SOIL, SOIL_DARK, STONE, OUTLINE = "#7a5648", "#5b3f3a", "#9b8078", "#33262b"
+OUTLINE = "#33262b"
 GAP = 2
 
 
@@ -105,77 +106,103 @@ def scaled(points):
 
 def word_picture(word):
     """A color becomes a paint blob; an emoji is set on a round backdrop like the older animal pictures."""
-    image, draw = canvas(OBJECT_SIZE, OBJECT_SIZE)
+    units = 96  # everything below is laid out on a 96x96 square
+    image, draw = canvas(units, units)
+    final = lambda: image.convert("RGBa").resize((OBJECT_SIZE, OBJECT_SIZE), Image.LANCZOS).convert("RGBA")
     if word[5].startswith("#"):
-        middle = OBJECT_SIZE / 2
+        middle = units / 2
         blob = [(middle + (39 + 5 * math.sin(5 * a)) * math.cos(a), middle + (39 + 5 * math.sin(5 * a)) * math.sin(a))
                 for a in (step * math.tau / 180 for step in range(180))]
         draw.polygon(scaled(blob), fill=word[5])
         draw.line(scaled(blob + blob[:2]), fill=OUTLINE if word[0] != "black" else "#e8e8e8", width=3 * SMOOTH, joint="curve")
         draw.ellipse(scaled([(28, 24), (44, 34)]), fill="#ffffff" if word[0] != "white" else "#dfe3e8")
-        return shrink(image)
+        return final()
     draw.ellipse(scaled([(2, 2), (94, 94)]), fill="#f4e3b5", outline="#c79a4b", width=3 * SMOOTH)
-    image = shrink(image)
-    image.alpha_composite(load(ASSETS / "words" / f"{word[0]}.png", (66, 66)), (15, 15))
-    return image
+    image.alpha_composite(load(ASSETS / "words" / f"{word[0]}.png", (66 * SMOOTH, 66 * SMOOTH)), (15 * SMOOTH, 15 * SMOOTH))
+    return final()
 
 
-def grass(draw, width, depth, rng, wrap):
-    """A band of turf along the top whose lower edge hangs down in uneven tufts."""
-    xs = list(range(0, width + 1, 8))
-    drops = [depth + rng.uniform(-3, 5) for _ in xs]
-    if wrap:
-        drops[-1] = drops[0]
-    edge = list(zip(xs, drops))
-    draw.polygon(scaled([(0, 0), (width, 0)] + [(x, y + 2) for x, y in edge[::-1]]), fill=GRASS_DARK)
-    draw.polygon(scaled([(0, 0), (width, 0)] + edge[::-1]), fill=GRASS)
-    draw.rectangle(scaled([(0, 0), (width, 3)]), fill=GRASS_LIGHT)
-
-
-def floating_platform():
-    rng, width, height = random.Random(4), 200, 48
-    image, draw = canvas(width, height)
-    under = [(x, 24 + 20 * math.sin(math.pi * x / width) ** 0.6 + rng.uniform(-3, 3)) for x in range(190, 9, -12)]
-    shape = [(4, 6), (196, 6), (194, 22)] + under + [(6, 22)]
-    draw.polygon(scaled(shape), fill=SOIL)
-    for x, y, r in ((38, 25, 6), (84, 33, 8), (128, 27, 5), (160, 26, 7)):
-        draw.ellipse(scaled([(x - r * 1.4, y - r * 0.7), (x + r * 1.4, y + r * 0.7)]), fill=STONE, outline=SOIL_DARK, width=SMOOTH)
-    draw.line(scaled(shape + shape[:2]), fill=OUTLINE, width=2 * SMOOTH, joint="curve")
-    turf, turf_draw = canvas(width, height)
-    grass(turf_draw, width, 12, rng, wrap=False)
-    mask, mask_draw = canvas(width, height)
-    mask_draw.rounded_rectangle(scaled([(0, 0), (width - 1, 40)]), 8 * SMOOTH, fill="white")
-    image.paste(turf, (0, 0), Image.composite(turf, mask, mask).getchannel("A"))
+def pine_tree():
+    image, draw = canvas(200, 300)
+    draw.rounded_rectangle(scaled([(88, 230), (112, 298)]), 5 * SMOOTH, fill="#6d4a3b", outline=OUTLINE, width=2 * SMOOTH)
+    for top, bottom, half in ((130, 255, 92), (70, 185, 74), (10, 115, 54)):
+        tier = [(100, top), (100 + half, bottom), (100 + half * 0.5, bottom - 9), (100, bottom + 5), (100 - half * 0.5, bottom - 9), (100 - half, bottom)]
+        draw.polygon(scaled(tier), fill="#2f6b4f")
+        draw.polygon(scaled([(100, top), (100 + half, bottom), (100 + half * 0.5, bottom - 9), (112, bottom - 2)]), fill="#3f8560")
+        draw.line(scaled(tier + tier[:2]), fill=OUTLINE, width=2 * SMOOTH, joint="curve")
     return shrink(image)
 
 
-def bouncy_platform():
-    """A long mushroom cap: red with white spots, so it reads as springy."""
-    width, height = 200, 48
-    image, draw = canvas(width, height)
-    draw.polygon(scaled([(78, 20), (122, 20), (114, 46), (86, 46)]), fill="#f3e3c8", outline=OUTLINE, width=2 * SMOOTH)
-    draw.rounded_rectangle(scaled([(12, 14), (188, 27)]), 6 * SMOOTH, fill="#e8cfae", outline=OUTLINE, width=2 * SMOOTH)
-    draw.rounded_rectangle(scaled([(0, 0), (199, 21)]), 10 * SMOOTH, fill="#e0413b", outline=OUTLINE, width=2 * SMOOTH)
-    draw.rounded_rectangle(scaled([(10, 3), (189, 6)]), 2 * SMOOTH, fill="#f47a6d")
-    for x, r in ((26, 5), (62, 6), (100, 5), (138, 6), (174, 5)):
-        draw.ellipse(scaled([(x - r * 1.5, 12 - r), (x + r * 1.5, 12 + r)]), fill="#fff6ea")
+def bush():
+    image, draw = canvas(180, 100)
+    blobs = ((45, 62, 38), (92, 48, 46), (138, 64, 36))
+    for grow, color, shift in ((2, OUTLINE, 0), (0, "#4d8f3c", 0), (-9, "#74b84f", -5)):
+        for x, y, radius in blobs:
+            draw.ellipse(scaled([(x - radius - grow, y - radius - grow + shift), (x + radius + grow, y + radius + grow + shift)]), fill=color)
+        if grow >= 0:
+            draw.rectangle(scaled([(12 - grow, 72), (170 + grow, 97 + grow)]), fill=color)
     return shrink(image)
 
 
-def ground_tile():
-    rng, width, height = random.Random(9), 320, 50
-    image, draw = canvas(width, height)
-    draw.rectangle([0, 0, image.width, image.height], fill=SOIL)
-    draw.rectangle(scaled([(0, 38), (width, height)]), fill=SOIL_DARK)
-    for x, y, r in ((40, 31, 7), (110, 40, 9), (170, 29, 5), (232, 36, 8), (290, 28, 6)):
-        draw.ellipse(scaled([(x - r * 1.5, y - r * 0.7), (x + r * 1.5, y + r * 0.7)]), fill=STONE, outline=OUTLINE, width=SMOOTH)
-    grass(draw, width, 14, rng, wrap=True)
-    tile = shrink(image)
-    # One extra column each side, copied from the far edge, so scaled-up tiles do not show seams.
-    padded = Image.new("RGBA", (width + 2, height))
-    for x in (1 - width, 1 + width, 1):
-        padded.paste(tile, (x, 0))
-    return padded
+def log():
+    """A fallen trunk across one lane; runners have to jump it."""
+    image, draw = canvas(170, 62)
+    draw.rounded_rectangle(scaled([(2, 6), (150, 58)]), 24 * SMOOTH, fill="#7d5642", outline=OUTLINE, width=3 * SMOOTH)
+    draw.rounded_rectangle(scaled([(14, 12), (138, 24)]), 6 * SMOOTH, fill="#9c6f55")
+    for x, y, length in ((30, 36, 40), (84, 44, 34), (60, 30, 24)):
+        draw.line(scaled([(x, y), (x + length, y)]), fill="#5f3f33", width=2 * SMOOTH)
+    draw.ellipse(scaled([(122, 6), (167, 58)]), fill="#d9b48a", outline=OUTLINE, width=3 * SMOOTH)
+    draw.ellipse(scaled([(133, 19), (156, 45)]), outline="#a87d56", width=2 * SMOOTH)
+    return shrink(image)
+
+
+def low_barrier():
+    """A striped board on legs: jump it."""
+    image, draw = canvas(140, 78)
+    for x in (22, 106):
+        draw.rectangle(scaled([(x, 20), (x + 12, 76)]), fill="#6b7480", outline=OUTLINE, width=2 * SMOOTH)
+    board, board_draw = canvas(140, 78)
+    board_draw.rectangle(scaled([(4, 6), (136, 42)]), fill="#ffffff")
+    for x in range(-20, 150, 36):
+        board_draw.polygon(scaled([(x, 42), (x + 18, 42), (x + 36, 6), (x + 18, 6)]), fill="#e0413b")
+    mask, mask_draw = canvas(140, 78)
+    mask_draw.rounded_rectangle(scaled([(4, 6), (136, 42)]), 6 * SMOOTH, fill="white")
+    image.paste(board, (0, 0), mask.getchannel("A"))
+    draw.rounded_rectangle(scaled([(4, 6), (136, 42)]), 6 * SMOOTH, outline=OUTLINE, width=3 * SMOOTH)
+    return shrink(image)
+
+
+def high_barrier():
+    """A sign hanging at head height between two posts: roll under it."""
+    image, draw = canvas(150, 180)
+    for x in (4, 134):
+        draw.rectangle(scaled([(x, 6), (x + 12, 178)]), fill="#6b7480", outline=OUTLINE, width=2 * SMOOTH)
+    draw.rounded_rectangle(scaled([(2, 10), (148, 104)]), 8 * SMOOTH, fill="#f6b53c", outline=OUTLINE, width=3 * SMOOTH)
+    for y in (30, 58):
+        draw.line(scaled([(48, y), (75, y + 24), (102, y)]), fill=OUTLINE, width=9 * SMOOTH, joint="curve")
+    return shrink(image)
+
+
+def train_front(color, dark):
+    image, draw = canvas(140, 150)
+    draw.rounded_rectangle(scaled([(3, 3), (137, 140)]), 16 * SMOOTH, fill=color, outline=OUTLINE, width=3 * SMOOTH)
+    draw.rectangle(scaled([(5, 92), (135, 112)]), fill=dark)
+    draw.rounded_rectangle(scaled([(16, 22), (124, 78)]), 9 * SMOOTH, fill="#2b3947", outline=OUTLINE, width=3 * SMOOTH)
+    draw.polygon(scaled([(28, 74), (48, 26), (66, 26), (46, 74)]), fill="#5d7488")
+    draw.rectangle(scaled([(68, 24), (72, 77)]), fill=OUTLINE)
+    for x in (30, 110):
+        draw.ellipse(scaled([(x - 11, 91), (x + 11, 113)]), fill="#fff6c9", outline=OUTLINE, width=2 * SMOOTH)
+    draw.rounded_rectangle(scaled([(8, 122), (132, 147)]), 6 * SMOOTH, fill="#49505a", outline=OUTLINE, width=3 * SMOOTH)
+    return shrink(image)
+
+
+def warning_sign():
+    image, draw = canvas(80, 74)
+    draw.polygon(scaled([(40, 4), (77, 70), (3, 70)]), fill="#ffd93b")
+    draw.line(scaled([(40, 4), (77, 70), (3, 70), (40, 4), (77, 70)]), fill="#c62828", width=6 * SMOOTH, joint="curve")
+    draw.rounded_rectangle(scaled([(36, 26), (44, 50)]), 3 * SMOOTH, fill=OUTLINE)
+    draw.ellipse(scaled([(35, 54), (45, 64)]), fill=OUTLINE)
+    return shrink(image)
 
 
 def lua_text(text):
@@ -212,10 +239,19 @@ def main():
         print(f"{name}: {sheet.size}")
     out.append("  },")
 
+    sheet, rects = pack({(name, n): image for name in CHARACTERS for n, image in enumerate(runner_art.frames(name))}, 2048)
+    sheet.save(PACKED / "runners.png", optimize=True)
+    out.append(f"  runners = {{ width = {sheet.width}, height = {sheet.height}, frames = {{")
+    for name in CHARACTERS:
+        out.append(f"    {name} = {{" + ",".join(rect(r) for (owner, _), r in sorted(rects.items(), key=lambda item: item[0]) if owner == name) + "},")
+    out.append("  } },")
+    print(f"runners: {sheet.size}")
+
     cells, advances = glyph_cells()
-    cells["platform", "floating"] = floating_platform()
-    cells["platform", "bouncy"] = bouncy_platform()
-    cells["platform", "ground"] = ground_tile()
+    cells["scenery", "tree"], cells["scenery", "bush"], cells["scenery", "log"] = pine_tree(), bush(), log()
+    cells["scenery", "low"], cells["scenery", "high"], cells["scenery", "warning"] = low_barrier(), high_barrier(), warning_sign()
+    for number, (color, dark) in enumerate(TRAIN_COLORS, 1):
+        cells["scenery", f"train{number}"] = train_front(color, dark)
     for path in sorted((ASSETS / "falling-objects").glob("*.png")):
         cells["object", path.stem] = load(path, (OBJECT_SIZE, OBJECT_SIZE))
     for word in WORDS:
@@ -223,13 +259,11 @@ def main():
             cells["object", word[0]] = word_picture(word)
     for name in CHARACTERS:
         cells["portrait", name] = load(ASSETS / "characters" / name / f"{name}.png", (PORTRAIT_SIZE, PORTRAIT_SIZE))
-    sheet, rects = pack(cells, 1024)
-    x, y, w, h = rects["platform", "ground"]
-    rects["platform", "ground"] = (x + 1, y, w - 2, h)
+    sheet, rects = pack(cells, 2048)
     sheet.save(PACKED / "ui.png", optimize=True)
     print(f"ui: {sheet.size}")
     out.append(f"  ui = {{ width = {sheet.width}, height = {sheet.height}, glyphPad = {GLYPH_PAD},")
-    for kind, title in (("object", "objects"), ("portrait", "portraits"), ("platform", "platforms")):
+    for kind, title in (("object", "objects"), ("portrait", "portraits"), ("scenery", "scenery")):
         out.append(f"    {title} = {{" + ", ".join(f"{k[1]} = {rect(r)}" for k, r in rects.items() if k[0] == kind) + "},")
     out.append("    glyphs = {")
     for name in FONTS:
