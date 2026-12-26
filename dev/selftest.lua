@@ -1,30 +1,19 @@
--- lovec . --dev    Four scripted controllers pick characters and play a minute of game time, then the checks print.
--- Set ARENA_SECONDS, ARENA_SEED, ARENA_NO_KICK=1, ARENA_NO_JIT=1, ARENA_CATALOG=1..3 or ARENA_SHOTS=1 (save screenshots) to change the run.
+-- lovec . --dev    Runs dev/rules.lua, then plays a whole race through the real menus with scripted controllers.
+-- ARENA_PLAYERS=1..4, ARENA_CATALOG=1..3, ARENA_SEED=n, ARENA_NO_JIT=1 and ARENA_SHOTS=1 (screenshots) change the run.
 local Constants = require("constants")
-local ECS = require("src.ecs")
-local Round = require("src.round")
+local Cpu = require("src.race.cpu")
 
-local PLAYERS, STEP = 4, 1 / 60
-local SECONDS = tonumber(os.getenv("ARENA_SECONDS") or 60)
-local KICKS = not os.getenv("ARENA_NO_KICK")
-local CATALOG = tonumber(os.getenv("ARENA_CATALOG") or 1)
-local NO_JIT = os.getenv("ARENA_NO_JIT")
+local function setting(name, default) return tonumber(os.getenv("ARENA_" .. name) or default) end
+local STEP = 1 / 60
+local PLAYERS, CATALOG, SHOTS, NO_JIT = setting("PLAYERS", 2), setting("CATALOG", 1), setting("SHOTS", 0) > 0, setting("NO_JIT", 0) > 0
 -- LuaJIT keeps up to a few MB of compiled code in the same count, so only a run without it shows small leaks
 local MEMORY_LIMIT_KB = NO_JIT and 256 or 4096
-local SHOTS = os.getenv("ARENA_SHOTS")
+local TIME_LIMIT = Constants.RACE_DURATION + 40
 
 local function fakePad(id)
-    local pad = { down = {}, x = 0 }
-    function pad:isGamepad() return true end
-    function pad:getName() return "Fake pad " .. id end
-    function pad:getID() return id end
-    function pad:isGamepadDown(button) return self.down[button] or false end
-    function pad:getGamepadAxis(axis) return axis == "leftx" and self.x or 0 end
-    function pad:getAxis(axis) return axis == 1 and self.x or 0 end
-    return pad
+    return { getID = function() return id end }
 end
 
--- Counts calls to a love function without changing what it does
 local function count(counts, module, name)
     local original = module[name]
     counts[name] = 0
@@ -34,101 +23,122 @@ local function count(counts, module, name)
     end
 end
 
-local function holdMenuButtons(pads, frame)
-    for i, pad in ipairs(pads) do
-        pad.down = { dpright = frame == 4 + 2 * i, a = frame == 20, start = frame == 30 }
-    end
+-- Human runners are steered by the computer rival's brain, but through real button presses
+local function buttonPresser(pad, match)
+    local function press(button) love.gamepadpressed(pad, button) end
+    return {
+        objects = match.objects, speed = match.speed,
+        move = function(_, runner, direction)
+            local before = runner.lane
+            press(direction < 0 and "dpleft" or "dpright")
+            return runner.lane ~= before
+        end,
+        shove = function(_, _, direction) press(direction < 0 and "leftshoulder" or "a") end,
+        jump = function() press("b") end,
+        roll = function() press("dpdown") end
+    }
 end
 
--- Steer towards the lowest falling picture of the current word, or to the middle if there is none
-local function chase(player)
-    local targetX, lowest = Constants.SCREEN_WIDTH / 2, -math.huge
-    for _, entity in ipairs(ECS.world:getEntities()) do
-        if entity.box and entity.box.word == Round.word and entity.position.y > lowest then
-            targetX, lowest = entity.position.x, entity.position.y
-        end
-    end
-    local distance = targetX - player.position.x - Constants.PLAYER_WIDTH / 2
-    return math.abs(distance) < 20 and 0 or (distance > 0 and 1 or -1)
+local function walkMenus(pads)
+    love.gamepadpressed(pads[1], "a")
+    for _ = 2, CATALOG do love.gamepadaxis(pads[1], "leftx", 0.9) love.gamepadaxis(pads[1], "leftx", 0) end
+    love.gamepadpressed(pads[1], "a")
+    for i = 2, PLAYERS do love.gamepadpressed(pads[i], "a") end
+    for i = 1, PLAYERS do love.gamepadpressed(pads[i], "a") end
 end
 
-local function playerFor(pad)
-    for _, entity in ipairs(ECS.world:getEntities()) do
-        if entity.controller and entity.controller.joystick == pad then return entity end
-    end
-end
-
--- The first two pads hunt for words; the others run around, jump and kick
-local function holdPlayButtons(pads, frame)
-    for i, pad in ipairs(pads) do
-        local beat = math.floor(frame / 40) + i
-        pad.x = beat % 5 == 0 and 0 or (math.floor(beat / 3) % 2 == 0 and 1 or -1)
-        pad.down = { a = beat % 3 == 0, b = beat % 4 == 0, leftshoulder = KICKS and (frame + i * 31) % 97 == 0 }
-        if i <= 2 then pad.x = chase(playerFor(pad)) end
-    end
-end
-
--- Counts correct catches and frames spent resting on a platform above the ground
-local function watchPlay(stats)
-    for _, entity in ipairs(ECS.world:getEntities()) do
-        local player = entity.player
-        if player then
-            local feet = entity.position.y + entity.dimensions.height
-            if entity.velocity.y == 0 and feet < Constants.GROUND_Y - 1 then stats.standing = stats.standing + 1 end
-        end
-    end
-    if Round.feedback and Round.feedback.correct and Round.feedback ~= stats.last then
-        stats.last, stats.catches = Round.feedback, stats.catches + 1
-    end
-end
-
-local function report(times, counts, memory, stats)
+local function report(times, counts, memory, events, scores)
     local total = 0
     for _, ms in ipairs(times) do total = total + ms end
     table.sort(times)
-    local p99 = times[math.ceil(#times * 0.99)]
-    print(("RESULT frames=%d mean=%.2fms p99=%.2fms max=%.2fms imagesLoaded=%d fontPrints=%d luaMemoryGrowth=%.0fKB soundsLoaded=%d standingFrames=%d correctCatches=%d"):format(
-        #times, total / #times, p99, times[#times], counts.newImage, counts.print + counts.printf, memory, counts.newSource, stats.standing, stats.catches))
-    local passed = counts.newImage + counts.newSource == 0 and stats.standing > 0 and stats.catches > 0 and counts.print + counts.printf == 0 and memory < MEMORY_LIMIT_KB
-    print(passed and "PASS" or "FAIL: play must not load files or use love fonts, memory must stay flat, and platforms and words must work")
-    love.event.quit(passed and 0 or 1)
+    print(("RESULT frames=%d mean=%.2fms p99=%.2fms max=%.2fms imagesLoaded=%d soundsLoaded=%d fontPrints=%d memoryGrowth=%.0fKB"):format(
+        #times, total / #times, times[math.ceil(#times * 0.99)], times[#times], counts.newImage, counts.newSource, counts.print, memory))
+    print(("PLAY words=%d correct=%d wrong=%d shoves=%d whiffs=%d jumps=%d rolls=%d crashes=%d scores=%s"):format(events.word or 0, events.correct or 0,
+        events.wrong or 0, events.shove or 0, events.whiff or 0, events.jump or 0, events.roll or 0, events.crash or 0, table.concat(scores, ",")))
+    return counts.newImage + counts.newSource + counts.print == 0 and memory < MEMORY_LIMIT_KB
+        and (events.correct or 0) > 5 and (events.shove or 0) > 0 and (events.jump or 0) > 0 and (events.roll or 0) > 0
 end
 
-return function()
-    local stats = { standing = 0, catches = 0 }
-    local pads, counts, times, frame, memory = {}, {}, {}, 0, 0
-    for i = 1, PLAYERS do pads[i] = fakePad(i) end
-    love.joystick.getJoysticks = function() return pads end
+return function(App)
     if NO_JIT then jit.off() jit.flush() end
-    love.math.setRandomSeed(tonumber(os.getenv("ARENA_SEED") or 7))
-    if love.window.setVSync then love.window.setVSync(0) end
+    love.math.setRandomSeed(setting("SEED", 7))
     love.audio.setVolume(0)
+    if love.window.setVSync then love.window.setVSync(0) end
+    love.focus = nil  -- the test window may lose focus, which would pause the race
+    local rulesPassed = require("dev.rules")()
 
-    local update, draw = love.update, love.draw
-    local menuFrames, started = 40, 0
-    function love.update()
-        frame = frame + 1
-        if frame == 1 or frame == 4 then love.gamepadpressed(pads[1], "a") end
-        if frame == 2 then for _ = 2, CATALOG do love.gamepadpressed(pads[1], "dpright") end end
-        if frame <= menuFrames then holdMenuButtons(pads, frame) else holdPlayButtons(pads, frame) end
-        if frame == menuFrames + 60 then  -- let the first second settle before measuring
-            for _, name in ipairs({ "newImage", "print", "printf" }) do count(counts, love.graphics, name) end
-            count(counts, love.audio, "newSource")
-            for i = 1, SECONDS * 60 do times[i] = 0 end  -- allocate now so it does not count as growth
-            collectgarbage() collectgarbage()
-            memory = collectgarbage("count")
+    local pads, brains, counts, times, events, scores = {}, {}, {}, {}, {}, {}
+    for i = 1, PLAYERS do pads[i] = fakePad(i) end
+    local update, draw, frame, started, memory, match, passed = love.update, love.draw, 0, 0, 0, nil, false
+
+    local function beginRace()
+        match = App.scene.match
+        local onEvent = match.onEvent
+        match.onEvent = function(name, detail)
+            events[name] = (events[name] or 0) + 1
+            onEvent(name, detail)
         end
-        started = love.timer.getTime()
-        update(STEP)
-        if frame > menuFrames + 60 then watchPlay(stats) end
+        for i = 1, PLAYERS do brains[i] = Cpu.new(match.runners[i], love.math.random) end
+        for _, name in ipairs({ "newImage", "print" }) do count(counts, love.graphics, name) end
+        count(counts, love.audio, "newSource")
+        for i = 1, 60 * TIME_LIMIT do times[i] = 0 end  -- allocate now so it does not count as growth
+        collectgarbage() collectgarbage()
+        memory = collectgarbage("count")
     end
+
+    local function endRace()
+        for i = #times, frame, -1 do times[i] = nil end
+        collectgarbage() collectgarbage()
+        for i, entry in ipairs(App.scene.standings) do scores[i] = entry.runner.name .. ":" .. entry.runner.score end
+        passed = report(times, counts, collectgarbage("count") - memory, events, scores)
+    end
+
+    local function shot(name) if SHOTS then love.graphics.captureScreenshot(name .. ".png") end end
+
+    local function someoneOnRoof()
+        for _, runner in ipairs(match and match.runners or {}) do
+            if runner.height == 1 then return true end
+        end
+        return false
+    end
+
+    local menuStep, resultFrames, roofShot = 0, 0, false
+    function love.update()
+        if not match then
+            menuStep = menuStep + 1
+            if menuStep == 2 then shot("title") elseif menuStep == 4 then walkMenus(pads)
+            elseif menuStep == 6 then shot("join") elseif menuStep == 8 then
+                love.gamepadpressed(pads[1], "a")
+                beginRace()
+            end
+            return
+        end
+        frame = frame + 1
+        started = love.timer.getTime()
+        if match.phase == "running" then
+            for i, brain in ipairs(brains) do brain:update(STEP, buttonPresser(pads[i], match)) end
+        end
+        update(STEP)
+        if App.scene.standings then
+            resultFrames = resultFrames + 1
+            if resultFrames == 1 then endRace() end
+            if resultFrames == 60 then shot("results") end
+            if resultFrames == 90 then
+                love.gamepadpressed(pads[1], "a")
+                assert(App.scene.match, "A must start another race")
+                print((rulesPassed and passed) and "PASS" or "FAIL")
+                love.event.quit((rulesPassed and passed) and 0 or 1)
+            end
+        elseif frame > TIME_LIMIT * 60 then
+            print("FAIL: the race never finished")
+            love.event.quit(1)
+        end
+    end
+
     function love.draw()
         draw()
-        if frame > menuFrames + 60 then times[frame - menuFrames - 60] = (love.timer.getTime() - started) * 1000 end
-        if SHOTS and (frame == 3 or frame == 15 or frame % 600 == 0) then love.graphics.captureScreenshot("shot" .. frame .. ".png") end
-        if frame == menuFrames + 60 + SECONDS * 60 then
-            collectgarbage() collectgarbage()
-            report(times, counts, collectgarbage("count") - memory, stats)
-        end
+        if match and resultFrames == 0 then times[frame] = (love.timer.getTime() - started) * 1000 end
+        if not roofShot and someoneOnRoof() then roofShot = true shot("roof") end
+        if frame == 100 or (frame > 300 and frame % 250 == 0) then shot("race" .. frame) end
     end
 end

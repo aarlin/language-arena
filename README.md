@@ -6,12 +6,14 @@ A multiplayer language learning game built with LÖVE and LÖVE Potion, playable
 
 ## Description
 
-Language Arena is a competitive multiplayer game where players learn Chinese or Japanese characters while battling it out in an arena. Players can:
-- Choose between Chinese or Japanese characters
-- Move around the arena using controller input
-- Collect boxes containing character meanings
-- Punch other players to knock them back
-- Score points by collecting boxes
+A lane runner for learning Chinese. A word is spoken and shown, pictures come down a seven-lane railway. Two to four of them match the word; run into those and avoid the rest. Only one runner fits in a lane, so if a rival is in yours, shove them out, or into a train.
+
+- 1 to 4 players on one screen; computer rivals fill the empty places
+- Word catalogs: Animals, Colors, Everyday Items
+- Right picture +10, wrong picture -5, hitting anything else -5 and a stumble
+- Jump over striped barriers, logs and poop; roll under the hanging signs
+- Go around trains. Oncoming ones flash a warning and sound a horn; parked ones with a ramp can be run over, with a bonus picture on the roof
+- A race lasts 90 seconds and speeds up as it goes
 
 ## Requirements
 
@@ -38,30 +40,17 @@ Language Arena is a competitive multiplayer game where players learn Chinese or 
 
 ## Controls
 
-- **Left Analog Stick**: Move character (works with both Joy-Cons and Pro Controller)
-- **A Button**: Jump
-- **B Button (hold)**: Run
-- **L Button**: Kick
-- **Y Button**: Hear the word again
-- **Start Button**: Back to the title (on the title: quit)
-- **D-pad, A, B (Menus)**: Choose, confirm, back
+| Action | Controller | Keyboard (PC) |
+| --- | --- | --- |
+| Change lane | D-pad or left stick | Left / Right |
+| Jump (clears low barriers, logs, poop and pictures, and dodges shoves) | B, X or Up | Up or Space |
+| Roll (clears hanging signs; in the air, drops straight down) | Down | Down |
+| Shove left / right (3 second cooldown, shown above each runner) | L or Y / R or A | Q / E |
+| Hear the word again | - | Tab |
+| Pause | + | Esc |
+| Menus: confirm / back | A / B | Enter / Backspace |
 
-### Controller Support
-- Nintendo Switch Pro Controller
-- Joy-Cons (attached or detached)
-- Xbox Controller
-- PlayStation Controller
-
-Note: When using Joy-Cons, the left Joy-Con's analog stick controls movement. The game automatically detects whether you're using Joy-Cons or a Pro Controller and adjusts the controls accordingly.
-
-## Game Features
-
-- Multiplayer support for up to 4 players
-- Dynamic character spawning
-- Physics-based movement and combat
-- Score tracking
-- Colorful arena environment
-- Character display billboard
+A shoved runner is knocked one lane over and you take their place. If they have nowhere to go, you swap places. If a train is there, they crash.
 
 ## Development
 
@@ -71,10 +60,11 @@ This game is built using:
 - Lua programming language
 
 ### Project Structure
-- `main.lua`: Entry point, game states and input
-- `src/round.lua`, `src/hud.lua`, `src/voice.lua`: The word hunt, its display and its speech
-- `src/systems/`, `src/components/`: The arena (Concord ECS)
-- `src/assets.lua`, `src/text.lua`: Textures and baked text
+- `src/app.lua`: Input, screen scaling and scene switching
+- `src/scenes/`: Title, word catalogs, joining, race, results
+- `src/race/`: The rules (`match`, `runner`, `course`, `cpu`), which draw nothing, and `view`, `trains`, `projection` and `hud`, which do
+- `src/assets.lua`, `src/text.lua`, `src/sounds.lua`, `src/voice.lua`: Textures, baked text and audio
+- `constants.lua`: Speeds, cooldowns and scores to tune
 - `assets/packed/`, `src/data/`: Generated, do not edit
 
 ### Building
@@ -82,11 +72,12 @@ This game is built using:
 | Command | Does |
 | --- | --- |
 | `python tools/build_assets.py` | Packs textures, text and word lists (needs Pillow) |
+| `python tools/build_sounds.py` | Synthesizes the sound effects |
 | `powershell -ExecutionPolicy Bypass -File tools/build_voice.ps1` | Records the words with Windows' Mandarin voice (needs ffmpeg) |
 | `python tools/package.py path/to/lovepotion.nro` | `dist/LanguageArena.nro`, from LÖVE Potion 3.0.2 |
-| `lovec . --dev` | Four scripted players play a minute, then performance and rules are checked |
+| `lovec . --dev` | Checks the rules, then scripted players run a full race through the menus |
 
-To add words or a catalog, edit `tools/catalogs.json` and run all three build commands.
+To add words or a catalog, edit `tools/catalogs.json` and run the asset, voice and package commands.
 
 For speed on Switch, never call `love.graphics.newImage`, `newFont` or `print` while drawing: use `src/assets.lua` and `src/text.lua`.
 
