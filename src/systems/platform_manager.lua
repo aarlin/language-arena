@@ -19,8 +19,8 @@ function PlatformManager:spawnInitialPlatforms()
     self:spawnPlatform(400, Constants.SCREEN_HEIGHT - 200, 200, 20)
     self:spawnPlatform(700, Constants.SCREEN_HEIGHT - 300, 200, 20)
 
-    -- Spawn a bouncy platform
-    self:spawnPlatform(300, Constants.SCREEN_HEIGHT - 500, 200, 20, true)
+    -- Spawn a bouncy platform (a running jump from the highest platform reaches it)
+    self:spawnPlatform(300, Constants.SCREEN_HEIGHT - 400, 200, 20, true)
 end
 
 function PlatformManager:spawnPlatform(x, y, width, height, isBouncy)

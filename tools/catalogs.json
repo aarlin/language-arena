@@ -1,0 +1,19 @@
+[
+  {"id": "animals", "name": "Animals", "title": "動物", "words": [
+    ["cat", "猫", "māo", "Cat", "猫", "1f431"], ["dog", "犬", "quǎn", "Dog", "犬"], ["bird", "鳥", "niǎo", "Bird", "鸟", "1f426"],
+    ["fish", "魚", "yú", "Fish", "鱼", "1f41f"], ["bear", "熊", "xióng", "Bear", "熊", "1f43b"], ["rabbit", "兔", "tù", "Rabbit", "兔"],
+    ["tiger", "虎", "hǔ", "Tiger", "虎"], ["dragon", "龍", "lóng", "Dragon", "龙"], ["horse", "馬", "mǎ", "Horse", "马"],
+    ["sheep", "羊", "yáng", "Sheep", "羊"], ["snake", "蛇", "shé", "Snake", "蛇"], ["rooster", "雞", "jī", "Rooster", "鸡"],
+    ["pig", "豬", "zhū", "Pig", "猪"], ["ox", "牛", "niú", "Ox", "牛"], ["monkey", "猴", "hóu", "Monkey", "猴"], ["mouse", "鼠", "shǔ", "Mouse", "鼠"]]},
+  {"id": "colors", "name": "Colors", "title": "顏色", "words": [
+    ["red", "紅色", "hóngsè", "Red", "红色", "#e53935"], ["orange", "橙色", "chéngsè", "Orange", "橙色", "#fb8c00"],
+    ["yellow", "黃色", "huángsè", "Yellow", "黄色", "#fdd835"], ["green", "綠色", "lǜsè", "Green", "绿色", "#43a047"],
+    ["blue", "藍色", "lánsè", "Blue", "蓝色", "#1e66e5"], ["purple", "紫色", "zǐsè", "Purple", "紫色", "#8e24aa"],
+    ["pink", "粉色", "fěnsè", "Pink", "粉色", "#ff8fc0"], ["brown", "棕色", "zōngsè", "Brown", "棕色", "#7b4a21"],
+    ["black", "黑色", "hēisè", "Black", "黑色", "#1b1b1f"], ["white", "白色", "báisè", "White", "白色", "#ffffff"], ["gray", "灰色", "huīsè", "Gray", "灰色", "#8c9096"]]},
+  {"id": "everyday", "name": "Everyday Items", "title": "日用品", "words": [
+    ["book", "書", "shū", "Book", "书", "1f4d6"], ["cup", "杯子", "bēizi", "Cup", "杯子", "1f375"], ["chair", "椅子", "yǐzi", "Chair", "椅子", "1fa91"],
+    ["phone", "手機", "shǒujī", "Phone", "手机", "1f4f1"], ["key", "鑰匙", "yàoshi", "Key", "钥匙", "1f511"], ["umbrella", "雨傘", "yǔsǎn", "Umbrella", "雨伞", "2602"],
+    ["light", "燈", "dēng", "Light", "灯", "1f4a1"], ["clock", "鐘", "zhōng", "Clock", "钟", "1f570"], ["bed", "床", "chuáng", "Bed", "床", "1f6cf"],
+    ["door", "門", "mén", "Door", "门", "1f6aa"], ["shoes", "鞋子", "xiézi", "Shoes", "鞋子", "1f45f"], ["scissors", "剪刀", "jiǎndāo", "Scissors", "剪刀", "2702"]]}
+]

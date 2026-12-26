@@ -5,10 +5,10 @@ local config = {
     debug = {
         enabled = true,  -- Master switch for debug mode
         showHitboxes = false,  -- Show collision hitboxes
-        showPlayerInfo = true,  -- Show player position, velocity, etc.
+        showPlayerInfo = false,  -- Show player position, velocity, etc.
         showFPS = true,  -- Show FPS counter
         showCollisionPoints = false,  -- Show points where collisions occur
-        showJoystickMovement = true,  -- Show joystick movement for each player
+        showJoystickMovement = false,  -- Show joystick movement for each player
     },
 
     -- Rendering settings

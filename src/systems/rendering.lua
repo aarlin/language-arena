@@ -2,10 +2,8 @@
 local Concord = require("lib.concord.init")
 local Constants = require("constants")
 local config = require("config")
-local logger = require("logger")
-
--- Load background image
-local backgroundImage = love.graphics.newImage("assets/background/forest.jpg")
+local Assets = require("src.assets")
+local Text = require("src.text")
 
 -- Define the rendering system with all the component pools it needs
 local Rendering = Concord.system({
@@ -39,11 +37,29 @@ function Rendering:update(dt)
     end
 end
 
-function Rendering:draw()
-    -- Draw background
-    love.graphics.setColor(1, 1, 1, 1)
-    love.graphics.draw(backgroundImage, 0, 0, 0, Constants.SCREEN_WIDTH / backgroundImage:getWidth(), Constants.SCREEN_HEIGHT / backgroundImage:getHeight())
+-- Draw a character's current animation frame, scaled to the player's width with its feet at the bottom of the hitbox.
+-- Returns the top edge of what was drawn.
+function Rendering:drawCharacter(player, position, dimensions, animation)
+    local character = Assets.character(player.characterType)
+    local frames = character and character.frames[animation.currentAnimation]
+    if not frames then
+        love.graphics.rectangle("fill", position.x, position.y, dimensions.width, dimensions.height)
+        return position.y
+    end
     
+    -- The frame counter can briefly be past the end just after switching to a shorter animation
+    local frame = frames[animation.currentFrame] or frames[1]
+    local scale = dimensions.width / frame.width
+    local top = position.y + dimensions.height - frame.height * scale
+    if player.facingRight then
+        love.graphics.draw(character.image, frame.quad, position.x, top, 0, scale, scale)
+    else
+        love.graphics.draw(character.image, frame.quad, position.x + dimensions.width, top, 0, -scale, scale)
+    end
+    return top
+end
+
+function Rendering:draw()
     -- Draw players
     for _, entity in ipairs(self.players) do
         local player = entity.player
@@ -52,35 +68,10 @@ function Rendering:draw()
         local animation = entity.animation
         
         -- Draw player as animal character
+        local top = position.y
+        love.graphics.setColor(1, 1, 1, 1)
         if player.characterType and player.characterType ~= "" then
-            -- Determine animation state and frame number
-            local animationState = animation.currentAnimation
-            local frameNumber = animation.currentFrame
-            
-            -- Load character image based on character type and animation state
-            local success, characterImage = pcall(function()
-                -- Use the correct file naming convention (4-digit numbers with leading zeros)
-                local frameNumberStr = string.format("%04d", animation.currentFrame)
-                return love.graphics.newImage("assets/characters/" .. player.characterType .. "/" .. animationState .. "/" .. frameNumberStr .. ".png")
-            end)
-            
-            if success then
-                -- Draw character with proper scaling
-                local scale = dimensions.width / characterImage:getWidth()
-                local drawX = position.x
-                local drawY = position.y
-                
-                -- Flip image if facing left
-                if not player.facingRight then
-                    love.graphics.draw(characterImage, drawX + dimensions.width, drawY, 0, -scale, scale)
-                else
-                    love.graphics.draw(characterImage, drawX, drawY, 0, scale, scale)
-                end
-            else
-                -- Fallback to rectangle if image loading fails
-                love.graphics.rectangle("fill", position.x, position.y, dimensions.width, dimensions.height)
-                logger:debug("Failed to load character image: %s", characterImage)
-            end
+            top = self:drawCharacter(player, position, dimensions, animation)
         else
             -- Fallback to rectangle if no character type
             love.graphics.rectangle("fill", position.x, position.y, dimensions.width, dimensions.height)
@@ -88,7 +79,7 @@ function Rendering:draw()
         
         -- Draw player name
         love.graphics.setColor(Constants.COLORS.WHITE)
-        love.graphics.print(player.name, position.x, position.y - 20)
+        Text.printCentered(player.name, position.x, top - 20, dimensions.width)
         
         -- Draw invulnerability indicator (flashing outline)
         if player.isInvulnerable and player.isFlashing then
@@ -119,39 +110,16 @@ function Rendering:draw()
         local position = entity.position
         local dimensions = entity.dimensions
         
-        -- Draw box with image if available
-        if box.imagePath and box.imagePath ~= "" then
-            -- Try to load the image if not already loaded
-            if not box.image then
-                local success, loadedImage = pcall(function()
-                    return love.graphics.newImage(box.imagePath)
-                end)
-                
-                if success then
-                    box.image = loadedImage
-                end
-            end
-            
-            -- Draw the image if loaded successfully
-            if box.image then
-                love.graphics.setColor(1, 1, 1, 1)  -- White color for the image
-                love.graphics.draw(box.image, position.x, position.y, 0, 
-                    dimensions.width / box.image:getWidth(), 
-                    dimensions.height / box.image:getHeight())
-            else
-                -- Fallback to colored rectangle if image loading fails
-                love.graphics.setColor(box.isPoop and Constants.COLORS.BROWN or Constants.COLORS.YELLOW)
-                love.graphics.rectangle("fill", position.x, position.y, dimensions.width, dimensions.height)
-            end
+        -- Draw the picture, or a colored rectangle if this box has none
+        local sprite = box.sprite and Assets.objects[box.sprite]
+        if sprite then
+            love.graphics.setColor(1, 1, 1, 1)
+            love.graphics.draw(Assets.ui, sprite.quad, position.x, position.y, 0,
+                dimensions.width / sprite.width, dimensions.height / sprite.height)
         else
-            -- Fallback to colored rectangle if no image path
             love.graphics.setColor(box.isPoop and Constants.COLORS.BROWN or Constants.COLORS.YELLOW)
             love.graphics.rectangle("fill", position.x, position.y, dimensions.width, dimensions.height)
         end
-        
-        -- Draw box meaning
-        love.graphics.setColor(Constants.COLORS.WHITE)
-        love.graphics.print(box.meaning, position.x, position.y - 20)
     end
     
     -- Draw debug info if enabled
@@ -159,12 +127,12 @@ function Rendering:draw()
         love.graphics.setColor(Constants.COLORS.WHITE)
         
         if config.debug.showFPS then
-            love.graphics.print("FPS: " .. love.timer.getFPS(), 10, 10)
+            Text.print("FPS: " .. love.timer.getFPS(), 10, 10)
         end
         
         if config.debug.showPlayerInfo then
-            love.graphics.print("Players: " .. #self.players, 10, 30)
-            love.graphics.print("Boxes: " .. #self.boxes, 10, 50)
+            Text.print("Players: " .. #self.players, 10, 30)
+            Text.print("Boxes: " .. #self.boxes, 10, 50)
         end
         
         -- Add joystick movement debug info
@@ -183,9 +151,9 @@ function Rendering:draw()
 
                     
                     -- Print player name and joystick values
-                    love.graphics.print(string.format("Player %d: %s", i, player.name), 10, debugY)
-                    love.graphics.print(string.format("Left: (%.2f, %.2f)", leftX, leftY), 10, debugY + 20)
-                    love.graphics.print(string.format("Right: (%.2f, %.2f)", rightX, rightY), 10, debugY + 40)
+                    Text.print(string.format("Player %d: %s", i, player.name), 10, debugY)
+                    Text.print(string.format("Left: (%.2f, %.2f)", leftX, leftY), 10, debugY + 20)
+                    Text.print(string.format("Right: (%.2f, %.2f)", rightX, rightY), 10, debugY + 40)
                     
                     -- Draw visual representation of joystick movement
                     local stickSize = 50
