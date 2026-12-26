@@ -72,6 +72,8 @@ function Join:pressed(button, device)
     if button == "y" then
         self.rivals = not self.rivals
         Sounds.play("move")
+    elseif button == "x" then
+        self.app.go("controls", { back = self, device = device })
     elseif CONFIRM[button] or button == "start" then
         if not slot then
             self:join(device)
@@ -117,7 +119,7 @@ function Join:draw()
     Ui.menuBackground()
     Ui.text("Who is running?", 0, 80, Constants.SCREEN_WIDTH, "medium")
     for i = 1, Constants.MAX_RUNNERS do drawSlot(self.slots[i], i, self.rivals) end
-    Ui.text("Y: computer rivals " .. (self.rivals and "ON" or "OFF") .. "    B: back", 0, 540, Constants.SCREEN_WIDTH)
+    Ui.text("Y: computer rivals " .. (self.rivals and "ON" or "OFF") .. "    X: how to play    B: back", 0, 540, Constants.SCREEN_WIDTH)
     if self:allReady() then
         Ui.text("Press A to start!", 0, 590, Constants.SCREEN_WIDTH, "medium", Constants.COLORS.YELLOW)
     elseif #self.slots == 1 and not self.rivals then

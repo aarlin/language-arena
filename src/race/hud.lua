@@ -1,12 +1,20 @@
 -- Drawn over the race: the called word, what the last one meant (green if anyone caught it), the clock and the scores
 local Constants = require("constants")
 local Assets = require("src.assets")
+local Prompts = require("src.prompts")
 local Text = require("src.text")
 local Ui = require("src.ui")
 
 local Hud = {}
 
 local PANEL_WIDTH, PANEL_HEIGHT = 280, 124
+local REMINDER_Y, REMINDER_CELL = 316, 180
+local REMINDER = {  -- each: how many buttons to show per action
+    { title = "Change lane", kind = "move", actions = { "move" }, each = 2 },
+    { title = "Jump", kind = "jump", actions = { "jump" }, each = 2 },
+    { title = "Roll", kind = "roll", actions = { "roll" }, each = 1 },
+    { title = "Kick left / right", kind = "kick", actions = { "kickLeft", "kickRight" }, each = 1 }
+}
 local SCORE_WIDTH, SCORE_HEIGHT = 170, 50
 
 local function drawWord(word)
@@ -36,6 +44,35 @@ local function drawScore(runner, index)
     Ui.text(runner.score, x + 100, 16, 70, "medium")
 end
 
+-- Keyboard keys only if nobody holds a controller
+local function reminderDevice(match)
+    for _, runner in ipairs(match.runners) do
+        if runner.device and runner.device ~= "keyboard" then return runner.device end
+    end
+    return "keyboard"
+end
+
+-- Shown while counting down: the four moves and their buttons
+local function drawReminder(match)
+    local device, width = reminderDevice(match), #REMINDER * REMINDER_CELL
+    local left = (Constants.SCREEN_WIDTH - width) / 2
+    Ui.panel(left, REMINDER_Y, width, 124)
+    Ui.text("Catch pictures of the word you hear. Share a lane, or kick rivals out of it!", left, REMINDER_Y + 6, width)
+    for i, item in ipairs(REMINDER) do
+        local middle = left + (i - 0.5) * REMINDER_CELL
+        for n, action in ipairs(item.actions) do
+            local buttons = Prompts.buttons(action, device)
+            local count = math.min(#buttons, item.each)
+            for b = 1, count do
+                local place = (n - 1) * count + b
+                local x = middle + (place - (#item.actions * count + 1) / 2) * 46
+                Prompts.badge(buttons[b], x, REMINDER_Y + 60, 17, Prompts.COLORS[item.kind])
+            end
+        end
+        Ui.text(item.title, middle - REMINDER_CELL / 2, REMINDER_Y + 88, REMINDER_CELL)
+    end
+end
+
 function Hud.draw(match)
     for i, runner in ipairs(match.runners) do drawScore(runner, i) end
     Ui.panel(Constants.SCREEN_WIDTH - 82, 68, 70, 38)
@@ -45,9 +82,7 @@ function Hud.draw(match)
     if match.feedback then drawFeedback(match.feedback) end
     if match.phase == "countdown" then
         Ui.text(math.ceil(match.countdown), 0, 210, Constants.SCREEN_WIDTH, "large", Constants.COLORS.YELLOW)
-        Ui.panel(240, 330, 800, 76)
-        Ui.text("Catch pictures of the word you hear. One runner per lane, so shove!", 240, 340, 800)
-        Ui.text("Left/Right: lane   B or Up: jump   Down: roll   L or Y: shove left   R or A: shove right", 240, 368, 800)
+        drawReminder(match)
     end
 end
 

@@ -12,7 +12,7 @@ local MAX_FRAME_TIME = 0.1  -- Longest step to simulate after a loading hitch
 local STICK_PRESS, STICK_RELEASE = { leftx = 0.6, lefty = 0.8 }, 0.35
 local KEYS = {
     left = "dpleft", right = "dpright", up = "dpup", down = "dpdown", space = "dpup",
-    ["return"] = "a", backspace = "b", escape = "start", q = "leftshoulder", e = "rightshoulder", y = "y", tab = "back"
+    ["return"] = "a", backspace = "b", escape = "start", q = "leftshoulder", e = "rightshoulder", x = "x", y = "y", tab = "back"
 }
 local stickHeld = {}
 

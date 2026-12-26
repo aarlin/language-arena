@@ -1,12 +1,12 @@
 """Draws the five characters from behind for the lane runner, in the flat outlined style of the original art.
 
-frames(name) returns 8 running frames, then one jumping frame, then one rolling frame.
+frames(name) returns 8 running frames, then one each of jumping, rolling and kicking to the right (wider, with room for the leg).
 """
 import math
 
 from PIL import Image, ImageDraw
 
-WIDTH, HEIGHT = 120, 166  # drawing units; the game shows a runner about this many pixels wide
+WIDTH, KICK_WIDTH, HEIGHT = 120, 180, 166  # drawing units; the game shows a runner about this many pixels wide
 SCALE, SMOOTH = 1.5, 4  # baked size for a docked screen, and oversampling while drawing
 UNIT = SCALE * SMOOTH
 OUTLINE, LINE = "#241a1e", 2.2
@@ -22,8 +22,9 @@ LOOKS = {  # main color, shadow, limbs, limb ends
 
 
 class Pen:
-    def __init__(self):
-        self.image = Image.new("RGBA", (int(WIDTH * UNIT), int(HEIGHT * UNIT)))
+    def __init__(self, width=WIDTH):
+        self.width = width
+        self.image = Image.new("RGBA", (int(width * UNIT), int(HEIGHT * UNIT)))
         self.draw = ImageDraw.Draw(self.image)
 
     def oval(self, x, y, rx, ry, color, line=LINE):
@@ -50,7 +51,7 @@ class Pen:
                 self.draw.ellipse([(x - radius) * UNIT, (y - radius) * UNIT, (x + radius) * UNIT, (y + radius) * UNIT], fill=fill)
 
     def finish(self):
-        size = (int(WIDTH * SCALE), int(HEIGHT * SCALE))
+        size = (int(self.width * SCALE), int(HEIGHT * SCALE))
         return self.image.convert("RGBa").resize(size, Image.LANCZOS).convert("RGBA")
 
 
@@ -181,6 +182,30 @@ def draw_roll(name):
     return pen.finish()
 
 
+def draw_kick(name):
+    """Balanced on the left leg, with the right one thrown out sideways."""
+    _, _, limb, end = LOOKS[name]
+    pen = Pen(KICK_WIDTH)
+    hip, foot = (70, 130), (146, 112)
+    if name == "chicken":
+        pen.limb((50, 132), (48, 157), 5, limb)
+        pen.limb(hip, foot, 7, limb)
+        for start, toes in (((48, 157), ((-8, 4), (0, 4), (8, 4))), (foot, ((9, -13), (14, -1), (10, 11)))):
+            for dx, dy in toes:
+                pen.limb(start, (start[0] + dx, start[1] + dy), 4.5, end)
+    else:
+        pen.limb((50, 132), (47, 157), 13, limb)
+        pen.oval(47, 158, 8.5, 5, end)
+        pen.limb(hip, foot, 15, limb)
+        pen.oval(foot[0] + 7, foot[1] - 3, 9, 15, end)
+    arms(pen, name, (1.3, 0.9), 96)
+    body(pen, name, 112)
+    tail(pen, name, -0.8, 120)
+    ears_behind(pen, name, 56)
+    head(pen, name, 56)
+    return pen.finish()
+
+
 def frames(name):
     result = []
     for number in range(RUN_FRAMES):
@@ -189,4 +214,5 @@ def frames(name):
         result.append(draw_frame(name, lifts, (max(0, -turn), max(0, turn)), abs(turn) * 4, turn))
     result.append(draw_frame(name, (0.9, 0.7), (1.5, 1.5), 4, 0.3))
     result.append(draw_roll(name))
+    result.append(draw_kick(name))
     return result

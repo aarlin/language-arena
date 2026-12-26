@@ -7,7 +7,7 @@ local Ui = require("src.ui")
 local Results = {}
 Results.__index = Results
 
-local FRAME_TIME, INPUT_DELAY = 0.08, 1  -- The delay stops a late shove from skipping this screen
+local FRAME_TIME, INPUT_DELAY = 0.08, 1  -- The delay stops a late kick from skipping this screen
 local COLUMN_WIDTH, FLOOR_Y = 280, 500
 local PLACES = { "1st", "2nd", "3rd", "4th" }
 

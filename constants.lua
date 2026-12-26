@@ -19,7 +19,7 @@ Constants.POOP_CHANCE = 0.5
 Constants.WALL_CHANCE = 0.35  -- A barrier in every open lane, so everyone has to jump or roll
 Constants.MIN_BARRIERS, Constants.MAX_BARRIERS = 3, 5
 Constants.PARKED_CHANCE, Constants.ONCOMING_CHANCE = 0.45, 0.35
-Constants.MAX_TRAINS = 2  -- Side by side; there must always be an open lane for every runner
+Constants.MAX_TRAINS = 2  -- Side by side; the rest of the road stays open
 Constants.RAMP_CHANCE = 0.5
 Constants.RAMP_LENGTH = 4
 Constants.TRAIN_MIN_LENGTH, Constants.TRAIN_MAX_LENGTH = 11, 16
@@ -28,10 +28,12 @@ Constants.HORN_TIME = 2.4  -- Warning before an oncoming train arrives
 
 -- Runners
 Constants.JUMP_DURATION, Constants.ROLL_DURATION = 0.75, 0.65
-Constants.SHOVE_COOLDOWN = 3
-Constants.WHIFF_COOLDOWN = 0.6  -- After shoving at nobody
-Constants.SHOVED_STUN = 0.5
-Constants.SHOVE_IMMUNITY = 1.5  -- After being shoved, so nobody is pushed around forever
+Constants.KICK_COOLDOWN = 3
+Constants.KICK_DURATION = 0.35  -- How long the leg stays out
+Constants.KICK_STEAL = 3  -- Points taken from a kicked runner, if they have them
+Constants.WHIFF_COOLDOWN = 0.6  -- After kicking at nobody
+Constants.KICKED_STUN = 0.5
+Constants.KICK_IMMUNITY = 1.5  -- After being kicked, so nobody is pushed around forever
 Constants.CRASH_STUN = 0.8
 Constants.CRASH_SAFETY = 1.6  -- After a crash, barriers do no harm for this long
 Constants.LANE_CHANGE_SPEED = 9  -- Lanes per second
