@@ -21,12 +21,10 @@ local Rendering = require("src.systems.rendering")
 local PlatformManager = require("src.systems.platform_manager")
 local PlatformRender = require("src.systems.platform_render")
 local PlatformCollision = require("src.systems.platform_collision")
-local PlayerRender = require("src.systems.player_render")
 
 -- Create the ECS world
 local ECS = {
     world = nil,
-    entities = {},
     systems = {},
     componentsRegistered = false
 }
@@ -88,9 +86,8 @@ function ECS:registerSystems()
     self.world:addSystem(PlatformCollision)
     self.world:addSystem(Collision)
     self.world:addSystem(PlayerCombat)
-    self.world:addSystem(PlayerRender)
-    self.world:addSystem(Rendering)
     self.world:addSystem(PlatformRender)
+    self.world:addSystem(Rendering)
 end
 
 -- Create initial entities
@@ -113,20 +110,7 @@ function ECS:createEntity()
     if not self.world then
         error("ECS world not initialized. Call ECS:init() first.")
     end
-    local entity = Concord.entity.new(self.world)
-    table.insert(self.entities, entity)
-    return entity
-end
-
--- Remove an entity
-function ECS:removeEntity(entity)
-    for i, e in ipairs(self.entities) do
-        if e == entity then
-            table.remove(self.entities, i)
-            entity:destroy()
-            break
-        end
-    end
+    return Concord.entity.new(self.world)
 end
 
 -- Create a player entity
@@ -149,33 +133,26 @@ function ECS:createPlayer(x, y, color, controls, joystick, isBot)
     return entity
 end
 
--- Create a box entity
-function ECS:createBox(x, y, meaning, speed, characterType, isPoop)
+-- Create a falling box showing a catalog word, or poop if there is no word
+function ECS:createBox(x, y, speed, word)
     local entity = self:createEntity()
-    
-    -- Determine image path based on character type or if it's a poop
-    local imagePath = ""
-    if isPoop then
-        imagePath = "assets/falling-objects/stinky.png"
-    elseif characterType and characterType ~= "" then
-        imagePath = "assets/falling-objects/" .. characterType .. ".png"
-    end
-    
-    -- Add components
     entity:give("position", x, y)
     entity:give("dimensions", Constants.BOX_WIDTH, Constants.BOX_HEIGHT)
-    entity:give("box", meaning, speed, characterType, imagePath, isPoop)
-    
+    entity:give("box", speed, word)
     return entity
+end
+
+-- Remove every falling box
+function ECS:clearBoxes()
+    for _, entity in ipairs(self.world:getEntities()) do
+        if entity.box then entity:destroy() end
+    end
 end
 
 -- Cleanup function
 function ECS:cleanup()
     -- Clean up all entities
-    for _, entity in ipairs(self.entities) do
-        entity:destroy()
-    end
-    self.entities = {}
+    self.world:clear()
     
     -- Reset world
     self.world = nil

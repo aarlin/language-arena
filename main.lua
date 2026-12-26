@@ -6,11 +6,18 @@ local Constants = require("constants")
 local config = require("config")
 local PlayerMovement = require("src.systems.player_movement")  -- Import the PlayerMovement system
 local Players = require("src.components.players")  -- Import the Players module
-local Orbs = require("src.components.orbs")  -- Import the Orbs module
+local Assets = require("src.assets")
+local Text = require("src.text")
+local Round = require("src.round")
+local Hud = require("src.hud")
+local CatalogSelect = require("src.worlds.catalog_select")
+
+local MAX_FRAME_TIME = 0.1  -- Longest step to simulate, so a loading hitch cannot throw players through platforms
 
 -- Game states
 local GAME_STATES = {
     TITLE = "title",
+    CATALOG_SELECT = "catalog_select",
     CHARACTER_SELECT = "character_select",
     PLAYING = "playing",
     GAME_OVER = "game_over"
@@ -20,22 +27,35 @@ local GAME_STATES = {
 local gameState = GAME_STATES.TITLE
 local ecs = nil
 local characterSelect = nil
+local catalogSelect = CatalogSelect.new()
 local controllers = {}
 local gameTimer = 0
 local spawnTimer = 0
 local playerEntities = {}  -- Store references to player entities
 
--- Initialize the game
-function love.load()
-    -- Set up logging
-    logger:init(config.logging)
-    logger:info("Game starting...")
-    
-    -- Initialize ECS
-    ecs = ECS:init()
-    
-    -- Initialize character select
-    characterSelect = CharacterSelect.new()
+-- Begin a fresh round with the chosen word catalog
+local function startRound()
+    ecs:clearBoxes()
+    for _, entity in ipairs(playerEntities) do
+        entity.player.score = 0
+    end
+    gameTimer, spawnTimer = 0, 0
+    Round.start(catalogSelect:getSelected())
+    gameState = GAME_STATES.PLAYING
+end
+
+-- Drop a new box: usually a word, sometimes a poop (20% chance)
+local function spawnBox()
+    local x = love.math.random(Constants.BOX_SPAWN_MIN_X, Constants.BOX_SPAWN_MAX_X)
+    local speed = love.math.random(Constants.BOX_MIN_SPEED, Constants.BOX_MAX_SPEED)
+    local isPoop = love.math.random() < 0.2
+    ecs:createBox(x, Constants.BOX_SPAWN_Y, speed, not isPoop and Round.pickFallingWord() or nil)
+end
+
+-- Create a player for every connected controller. Runs when the menus reach character select rather than at
+-- startup, so controllers can be connected on the title screen.
+local function setupPlayers()
+    if #playerEntities > 0 then return end
     
     -- Set up controllers
     for i, joystick in ipairs(love.joystick.getJoysticks()) do
@@ -61,6 +81,7 @@ function love.load()
         -- Create player entity
         local color = {love.math.random(), love.math.random(), love.math.random()}
         local entity = ecs:createPlayer(100 + (i-1) * 200, Constants.GROUND_Y - Constants.PLAYER_HEIGHT, color, controls, joystick, false)
+        entity.player.name = "Player " .. i
         table.insert(playerEntities, entity)  -- Store the entity reference
         
         -- Add to character select
@@ -93,8 +114,30 @@ function love.load()
     end
 end
 
+-- Initialize the game
+function love.load(args)
+    -- PC only: "lovec . --dev" plays by itself and checks performance (dev/ is not shipped)
+    if args and args[1] == "--dev" then
+        require("dev.selftest")()
+    end
+    
+    -- Set up logging
+    logger:init(config.logging)
+    logger:info("Game starting...")
+    
+    Assets.load()
+    
+    -- Initialize ECS
+    ecs = ECS:init()
+    
+    -- Initialize character select
+    characterSelect = CharacterSelect.new()
+end
+
 -- Update the game
 function love.update(dt)
+    dt = math.min(dt, MAX_FRAME_TIME)
+    
     if gameState == GAME_STATES.TITLE then
         -- Title screen logic
     elseif gameState == GAME_STATES.CHARACTER_SELECT then
@@ -111,12 +154,13 @@ function love.update(dt)
                 if selectPlayer.entity then  -- Check if we have the entity reference
                     local player = selectPlayer.entity.player
                     player.characterType = characterType
+                    Assets.character(characterType)  -- Load now rather than on the first frame of play
                     logger:info("Player %s assigned character: %s", player.name, characterType)
                 end
             end
             
             -- Set game state to playing
-            gameState = GAME_STATES.PLAYING
+            startRound()
             logger:info("Starting game")
         end
     elseif gameState == GAME_STATES.PLAYING then
@@ -126,26 +170,11 @@ function love.update(dt)
         -- Update spawn timer
         spawnTimer = spawnTimer + dt
         if spawnTimer >= Constants.SPAWN_INTERVAL then
-            -- Determine if we should spawn a poop (20% chance)
-            local isPoop = love.math.random() < 0.2
-            
-            -- Spawn a new box
-            local x = love.math.random(Constants.BOX_SPAWN_MIN_X, Constants.BOX_SPAWN_MAX_X)
-            local speed = love.math.random(Constants.BOX_MIN_SPEED, Constants.BOX_MAX_SPEED)
-            
-            -- Get a random character from the Chinese characters list or create a poop orb
-            local orbData
-            if isPoop then
-                orbData = Orbs.createPoopOrb()
-            else
-                orbData = Orbs.getRandomChineseCharacter()
-            end
-            
-            -- Create the box with character type and poop flag
-            ecs:createBox(x, Constants.BOX_SPAWN_Y, orbData.character, speed, orbData.meaning, isPoop)
-            
+            spawnBox()
             spawnTimer = 0
         end
+        
+        Round.update(dt)
         
         -- Update ECS
         ecs:update(dt)
@@ -154,13 +183,15 @@ function love.update(dt)
     end
 end
 
--- Draw the game
-function love.draw()
+-- Draw the current screen in game coordinates
+local function drawScreen()
     if gameState == GAME_STATES.TITLE then
         -- Title screen drawing
         love.graphics.setColor(Constants.COLORS.WHITE)
-        love.graphics.print("Language Arena", Constants.SCREEN_WIDTH / 2 - 100, Constants.SCREEN_HEIGHT / 2 - 50)
-        love.graphics.print("Press A for Chinese, B for Japanese, or Start to quit", Constants.SCREEN_WIDTH / 2 - 200, Constants.SCREEN_HEIGHT / 2)
+        Text.printCentered("Language Arena", 0, Constants.SCREEN_HEIGHT / 2 - 50, Constants.SCREEN_WIDTH, "medium")
+        Text.printCentered("Press A to play, or Start to quit", 0, Constants.SCREEN_HEIGHT / 2, Constants.SCREEN_WIDTH)
+    elseif gameState == GAME_STATES.CATALOG_SELECT then
+        catalogSelect:draw()
     elseif gameState == GAME_STATES.CHARACTER_SELECT then
         -- Character select drawing
         characterSelect:draw()
@@ -168,29 +199,24 @@ function love.draw()
         -- Draw ECS
         ecs:draw()
         
-        -- Draw game timer
-        love.graphics.setColor(Constants.COLORS.WHITE)
-        love.graphics.print("Time: " .. math.floor(gameTimer), Constants.SCREEN_WIDTH - 200, 10)
-        
-        -- Draw score and current character for each player
-        for i, entity in ipairs(playerEntities) do
-            local player = entity.player
-            local score = player.score or 0
-            local characterType = player.characterType or "Unknown"
-            
-            -- Draw score
-            love.graphics.setColor(Constants.COLORS.WHITE)
-            love.graphics.print("Player " .. i .. " Score: " .. score, 20, 50 + (i-1) * 30)
-            
-            -- Draw current character
-            love.graphics.print("Current Character: " .. characterType, 20, 80 + (i-1) * 30)
-        end
+        Hud.draw(playerEntities, gameTimer)
     elseif gameState == GAME_STATES.GAME_OVER then
         -- Game over drawing
         love.graphics.setColor(Constants.COLORS.WHITE)
-        love.graphics.print("Game Over", Constants.SCREEN_WIDTH / 2 - 100, Constants.SCREEN_HEIGHT / 2 - 50)
-        love.graphics.print("Press Start to return to title", Constants.SCREEN_WIDTH / 2 - 150, Constants.SCREEN_HEIGHT / 2)
+        Text.print("Game Over", Constants.SCREEN_WIDTH / 2 - 100, Constants.SCREEN_HEIGHT / 2 - 50)
+        Text.print("Press Start to return to title", Constants.SCREEN_WIDTH / 2 - 150, Constants.SCREEN_HEIGHT / 2)
     end
+end
+
+-- Fit the game to the real screen: 720p handheld, 1080p docked, or any window size on PC
+function love.draw()
+    local width, height = love.graphics.getDimensions()
+    local scale = math.min(width / Constants.SCREEN_WIDTH, height / Constants.SCREEN_HEIGHT)
+    love.graphics.push()
+    love.graphics.translate((width - Constants.SCREEN_WIDTH * scale) / 2, (height - Constants.SCREEN_HEIGHT * scale) / 2)
+    love.graphics.scale(scale, scale)
+    drawScreen()
+    love.graphics.pop()
 end
 
 -- Handle key presses
@@ -214,16 +240,29 @@ end
 function love.gamepadpressed(joystick, button)
     if gameState == GAME_STATES.TITLE then
         if button == "a" then
-            gameState = GAME_STATES.CHARACTER_SELECT
-        elseif button == "b" then
-            gameState = GAME_STATES.CHARACTER_SELECT
+            gameState = GAME_STATES.CATALOG_SELECT
         elseif button == "start" then
             love.event.quit()
+        end
+    elseif gameState == GAME_STATES.CATALOG_SELECT then
+        if button == "dpleft" then
+            catalogSelect:move(-1)
+        elseif button == "dpright" then
+            catalogSelect:move(1)
+        elseif button == "a" then
+            setupPlayers()
+            gameState = GAME_STATES.CHARACTER_SELECT
+        elseif button == "b" then
+            gameState = GAME_STATES.TITLE
         end
     elseif gameState == GAME_STATES.CHARACTER_SELECT then
         -- Character select already handles button presses in its update method
         -- No need to call a separate method
     elseif gameState == GAME_STATES.PLAYING then
+        if button == "y" then
+            Round.repeatWord()
+        end
+        
         -- Find the player with this controller and pass the button press
         local playerMovementSystem = ecs.world:getSystem(PlayerMovement)
         if playerMovementSystem and playerMovementSystem.pool then
@@ -247,22 +286,6 @@ end
 -- Handle gamepad button releases
 function love.gamepadreleased(joystick, button)
     -- Handle button releases if needed
-end
-
-function love.resize(w, h)
-    -- Recalculate scaling factors when window is resized
-    local targetWidth = 1200  -- Target width for the game
-    local targetHeight = 800  -- Target height for the game
-    
-    -- Calculate scale to fit the screen while maintaining aspect ratio
-    scale = math.min(w / targetWidth, h / targetHeight)
-    
-    -- Calculate offsets to center the game
-    offsetX = (w - (targetWidth * scale)) / 2
-    offsetY = (h - (targetHeight * scale)) / 2
-    
-    logger:info("Window resized to %dx%d, Scale: %.2f, Offset: (%.2f, %.2f)", 
-        w, h, scale, offsetX, offsetY)
 end
 
 function love.quit()

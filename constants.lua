@@ -23,7 +23,7 @@ Constants.AIR_DODGE_FLASH_SPEED = 0.05  -- Speed of flash effect during air dodg
 Constants.WAVE_DASH_FORCE = 500  -- Force applied during wave dash
 Constants.WAVE_LAND_FORCE = 300  -- Force applied during wave land
 Constants.PLAYER_WIDTH = 100  -- Player width (reduced from 415)
-Constants.PLAYER_HEIGHT = 100  -- Player height (reduced from 532)
+Constants.PLAYER_HEIGHT = 150  -- Player height, close to how tall the characters are drawn
 Constants.PLAYER_INVULNERABILITY_DURATION = 2  -- Seconds of invulnerability after being hit
 Constants.PLAYER_IMMOBILITY_DURATION = 1  -- Seconds of immobility after being hit
 Constants.PLAYER_ANIMATION_SPEED = 0.1  -- Animation frame duration
@@ -72,6 +72,8 @@ Constants.GRID_START_Y = 600  -- Starting Y position of grid
 -- Score settings
 Constants.CORRECT_MATCH_SCORE = 10  -- Points for correct character match
 Constants.WRONG_MATCH_PENALTY = 10  -- Points lost for wrong character match
+Constants.MATCHING_SPAWN_CHANCE = 0.4  -- How often a falling picture matches the current word
+Constants.FEEDBACK_DURATION = 2.5  -- Seconds to show what was caught
 
 -- Box settings
 Constants.BOX_WIDTH = 48  -- Width of falling boxes
@@ -112,7 +114,10 @@ Constants.COLORS = {
     RED_TRANSPARENT = {1, 0, 0, 0.5},
     GREEN_TRANSPARENT = {0, 1, 0, 0.5},
     ORANGE_TRANSPARENT = {1, 0.5, 0, 0.5},
-    DARK_GRAY_TRANSPARENT = {0.2, 0.2, 0.2, 0.8}
+    DARK_GRAY_TRANSPARENT = {0.2, 0.2, 0.2, 0.8},
+    PANEL = {0.08, 0.1, 0.12, 0.72},
+    CARD = {0.13, 0.16, 0.2, 1},
+    CARD_SELECTED = {0.2, 0.32, 0.27, 1}
 }
 
 return Constants 

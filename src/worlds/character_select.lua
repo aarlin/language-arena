@@ -1,6 +1,7 @@
 local logger = require("logger")
 local Constants = require("constants")
-local config = require("config")
+local Assets = require("src.assets")
+local Text = require("src.text")
 
 -- Character selection screen
 local CharacterSelect = {}
@@ -8,29 +9,15 @@ CharacterSelect.__index = CharacterSelect
 
 -- Available characters
 local CHARACTERS = {
-    {id = "raccoon", name = "Raccoon", image = nil},
-    {id = "sheep", name = "Sheep", image = nil},
-    {id = "pig", name = "Pig", image = nil},
-    {id = "cow", name = "Cow", image = nil},
-    {id = "chicken", name = "Chicken", image = nil},
+    {id = "raccoon", name = "Raccoon"},
+    {id = "sheep", name = "Sheep"},
+    {id = "pig", name = "Pig"},
+    {id = "cow", name = "Cow"},
+    {id = "chicken", name = "Chicken"},
 }
 
 function CharacterSelect.new()
     local self = setmetatable({}, CharacterSelect)
-    
-    -- Load character images
-    for i, char in ipairs(CHARACTERS) do
-        local success, image = pcall(function()
-            return love.graphics.newImage("assets/characters/" .. char.id .. "/" .. char.id .. ".png")
-        end)
-        
-        if success then
-            char.image = image
-            logger:info("Loaded character image: %s", char.id)
-        else
-            logger:error("Failed to load character image: %s - %s", char.id, image)
-        end
-    end
     
     -- Player selection state
     self.players = {}
@@ -240,7 +227,7 @@ end
 function CharacterSelect:draw()
     -- Draw title
     love.graphics.setColor(1, 1, 1, 1)
-    love.graphics.printf("Select Your Character", 0, 100, Constants.SCREEN_WIDTH, "center")
+    Text.printCentered("Select Your Character", 0, 100, Constants.SCREEN_WIDTH)
     
     -- Draw character boxes
     for i, char in ipairs(CHARACTERS) do
@@ -273,12 +260,13 @@ function CharacterSelect:draw()
         love.graphics.rectangle("line", x, y, self.characterBoxWidth, self.characterBoxHeight)
         
         -- Draw character image if available
-        if char.image then
+        local portrait = Assets.portraits[char.id]
+        if portrait then
             love.graphics.setColor(1, 1, 1, isSelected and 0.5 or 1)
             
             -- Calculate scaling to fit within the box
-            local imgWidth = char.image:getWidth()
-            local imgHeight = char.image:getHeight()
+            local imgWidth = portrait.width
+            local imgHeight = portrait.height
             local maxWidth = self.characterBoxWidth - 20  -- Leave 10px padding on each side
             local maxHeight = self.characterBoxHeight - 60  -- Leave space for name and player
             
@@ -294,12 +282,12 @@ function CharacterSelect:draw()
             local imgY = y + 20  -- Position at top of box with some padding
             
             -- Draw the image with calculated scale
-            love.graphics.draw(char.image, imgX, imgY, 0, scale, scale)
+            love.graphics.draw(Assets.ui, portrait.quad, imgX, imgY, 0, scale, scale)
         end
         
         -- Draw character name
         love.graphics.setColor(1, 1, 1, 1)
-        love.graphics.printf(char.name, x, y + self.characterBoxHeight - 40, self.characterBoxWidth, "center")
+        Text.printCentered(char.name, x, y + self.characterBoxHeight - 40, self.characterBoxWidth)
         
         -- Draw player name if selected
         if isSelected and selectedBy then
@@ -308,16 +296,16 @@ function CharacterSelect:draw()
             else
                 love.graphics.setColor(1, 1, 0, 1)  -- Yellow for selected player
             end
-            love.graphics.printf(selectedBy.name, x, y + self.characterBoxHeight - 20, self.characterBoxWidth, "center")
+            Text.printCentered(selectedBy.name, x, y + self.characterBoxHeight - 20, self.characterBoxWidth)
         end
     end
     
     -- Draw instructions
     love.graphics.setColor(1, 1, 1, 1)
-    love.graphics.printf("Use D-pad to select character", 0, self.startY + self.characterBoxHeight + 40, Constants.SCREEN_WIDTH, "center")
-    love.graphics.printf("Press A to lock in selection", 0, self.startY + self.characterBoxHeight + 70, Constants.SCREEN_WIDTH, "center")
-    love.graphics.printf("Press B to unlock selection", 0, self.startY + self.characterBoxHeight + 100, Constants.SCREEN_WIDTH, "center")
-    love.graphics.printf("Press START when all players have locked in", 0, self.startY + self.characterBoxHeight + 130, Constants.SCREEN_WIDTH, "center")
+    Text.printCentered("Use D-pad to select character", 0, self.startY + self.characterBoxHeight + 40, Constants.SCREEN_WIDTH)
+    Text.printCentered("Press A to lock in selection", 0, self.startY + self.characterBoxHeight + 70, Constants.SCREEN_WIDTH)
+    Text.printCentered("Press B to unlock selection", 0, self.startY + self.characterBoxHeight + 100, Constants.SCREEN_WIDTH)
+    Text.printCentered("Press START when all players have locked in", 0, self.startY + self.characterBoxHeight + 130, Constants.SCREEN_WIDTH)
     
     -- Draw warning if not all players have selected characters
     local allSelected = true
@@ -330,7 +318,7 @@ function CharacterSelect:draw()
     
     if not allSelected and #self.players > 0 then
         love.graphics.setColor(1, 0, 0, 1)  -- Red for warning
-        love.graphics.printf("All players must select and lock in a character", 0, Constants.SCREEN_HEIGHT - 50, Constants.SCREEN_WIDTH, "center")
+        Text.printCentered("All players must select and lock in a character", 0, Constants.SCREEN_HEIGHT - 50, Constants.SCREEN_WIDTH)
     end
 end
 

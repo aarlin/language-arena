@@ -57,6 +57,8 @@ function PlayerCombat:update(dt)
                             -- Apply knockback
                             player2.isKnockback = true
                             player2.knockbackTimer = 1.0  -- 1 second of knockback
+                            player2.knockbackDirectionX = player1.facingRight and 1 or -1
+                            player2.knockbackDirectionY = -1
                             
                             -- Set velocity based on kicker's facing direction
                             if player1.facingRight then

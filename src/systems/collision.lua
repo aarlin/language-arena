@@ -38,7 +38,7 @@ function Collision:update(dt)
                         
                         -- Box collected
                         box.collected = true
-                        logger:debug("Player %s collected box with meaning: %s", player.name, box.meaning)
+                        logger:debug("Player %s collected box: %s", player.name, box.sprite)
                         
                         -- Mark box for removal
                         boxEntity:destroy()
